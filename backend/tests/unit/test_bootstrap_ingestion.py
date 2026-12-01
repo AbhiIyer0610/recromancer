@@ -2,6 +2,7 @@
 
 import functools
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -11,6 +12,7 @@ from recromancer import bootstrap
 from recromancer.config import Settings
 from recromancer.db.evidence_store import EMBEDDING_DIMENSIONS, PostgresEvidenceStore
 from recromancer.domain.errors import ErrorCode, RecromancerError
+from recromancer.embed.fastembed_embedder import FastembedEmbedder
 from recromancer.ingest.bundle import read_bundle
 from recromancer.ingest.chunking import (
     DEFAULT_CHUNK_OVERLAP,
@@ -52,6 +54,32 @@ def small_bundle() -> dict[str, bytes]:
         "manifest.json": json.dumps(manifest).encode(),
         "items/a.json": json.dumps(item).encode(),
     }
+
+
+def test_build_embedder_is_lazy_and_carries_settings(tmp_path: Path) -> None:
+    settings = Settings.from_env(
+        {
+            "RECROMANCER_DATABASE_URL": URL,
+            "RECROMANCER_EMBEDDING_CACHE_DIR": str(tmp_path),
+            "RECROMANCER_EMBEDDING_OFFLINE": "true",
+        }
+    )
+    embedder = bootstrap.build_embedder(settings)
+    assert isinstance(embedder, FastembedEmbedder)
+    assert embedder.model_id == settings.embedding_model_id
+    assert embedder._cache_dir == str(tmp_path)
+    assert embedder._offline is True
+    assert embedder._model is None
+    assert embedder._dimensions is None
+
+
+def test_build_embedder_defaults_have_no_cache_dir() -> None:
+    embedder = bootstrap.build_embedder(make_settings())
+    assert isinstance(embedder, FastembedEmbedder)
+    assert embedder._cache_dir is None
+    assert embedder._offline is make_settings().embedding_offline
+    assert embedder._model is None
+    assert embedder._dimensions is None
 
 
 def test_dimension_mismatch_fails_before_any_write() -> None:

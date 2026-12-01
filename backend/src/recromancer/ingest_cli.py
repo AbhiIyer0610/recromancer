@@ -4,7 +4,8 @@
 not in ``ingest``, because it does disk I/O (contract C2).
 
 ``main`` order of work: argument count, ``load_dotenv``, ``Settings.from_env``,
-logging, bundle directory check, embedder factory, store, service, ingest. On
+logging, bundle directory check, store, embedder factory (default
+``bootstrap.build_embedder``), service, ingest. On
 success it prints ``items=<n> chunks=<n> unchanged=<n> absent=<n>`` on stdout and
 nothing on stderr. Any failure prints exactly one redacted line on stderr, nothing
 on stdout, and returns 1.
@@ -27,7 +28,12 @@ from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import TextIO
 
-from recromancer.bootstrap import SystemClock, build_ingestion_service, evidence_store
+from recromancer.bootstrap import (
+    SystemClock,
+    build_embedder,
+    build_ingestion_service,
+    evidence_store,
+)
 from recromancer.config import ConfigError, Settings, load_dotenv
 from recromancer.domain.errors import BundleError, RecromancerError
 from recromancer.domain.evidence import FetchBytes
@@ -35,7 +41,6 @@ from recromancer.observability import configure_logging, redact_text
 from recromancer.service.ports import Clock, Embedder, EvidenceStore
 
 USAGE = "usage: python -m recromancer.ingest_cli <bundle-dir>"
-_NO_EMBEDDER = "no embedder is configured"
 _LIBRARY_LOG_LEVEL = "CRITICAL"
 
 
@@ -129,11 +134,10 @@ def main(
         root = Path(args[0]).resolve()
         if not root.is_dir():
             return fail("bundle directory not found")
-        if embedder_factory is None:
-            return fail(_NO_EMBEDDER)
         factory = evidence_store if store_factory is None else store_factory
+        make_embedder = build_embedder if embedder_factory is None else embedder_factory
         with factory(settings) as store:
-            embedder = embedder_factory(settings)
+            embedder = make_embedder(settings)
             service = build_ingestion_service(
                 settings, store=store, embedder=embedder, clock=use_clock
             )

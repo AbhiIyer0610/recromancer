@@ -27,6 +27,7 @@ from recromancer.db.postgres import (
     build_pool,
 )
 from recromancer.domain.errors import ErrorCode, RecromancerError
+from recromancer.embed.fastembed_embedder import FastembedEmbedder
 from recromancer.ingest.bundle import read_bundle
 from recromancer.ingest.chunking import (
     DEFAULT_CHUNK_OVERLAP,
@@ -48,6 +49,7 @@ __all__ = [
     "app_factory",
     "build_app",
     "build_db_diagnostics",
+    "build_embedder",
     "build_ingestion_service",
     "evidence_store",
     "pool_lifespan",
@@ -140,6 +142,17 @@ def evidence_store(settings: Settings) -> Iterator[EvidenceStore]:
         yield store
     finally:
         pool.close()
+
+
+def build_embedder(settings: Settings) -> Embedder:
+    """Build the local fastembed adapter; it loads no model until first use."""
+    cache_dir = settings.embedding_cache_dir
+    embedder: Embedder = FastembedEmbedder(
+        model_id=settings.embedding_model_id,
+        cache_dir=str(cache_dir) if cache_dir is not None else None,
+        offline=settings.embedding_offline,
+    )
+    return embedder
 
 
 def build_ingestion_service(

@@ -312,33 +312,64 @@ Conventions that apply to every task:
     - _Requirements: 7.1, 7.8_
 
 - [ ] 4. Group 4: real embedding model (prerequisite: `.venv` rebuilt from python.org CPython 3.11)
-  - [ ] 4.1 Verify the prerequisite and stop if it fails
+  - [x] 4.1 Verify the prerequisite and stop if it fails
     - Run `cd backend; python -c "import onnxruntime"` with the venv active and check the exit code. If it exits non-zero (the access violation of design V0), stop the whole group, tell the user the `.venv` must be rebuilt from a python.org CPython 3.11, and do not run any later sub-task. If it exits 0, record `python -c "import sys; print(sys.version)"` in the task notes.
     - _Requirements: 4.3_
+    - Notes (task 4.1):
+      - `python -c "import onnxruntime"` printed `onnxruntime 1.32.0`, exit 0. The first attempt returned an interrupted shell (`^C`, exit -1) with no Python output; the retry with the venv's `python.exe` exited 0.
+      - `sys.version`: `3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]`.
+      - `sys.base_prefix`: `C:\Users\Abhishek Iyer\AppData\Local\Programs\Python\Python311` (python.org CPython, not miniconda).
 
-  - [ ] 4.2 Add the `fastembed` dependency and verify the library facts
+  - [x] 4.2 Add the `fastembed` dependency and verify the library facts
     - Run `pip index versions fastembed` and record the output in the task notes (R4.10); add `fastembed>=0.9.1` (or the lower bound the output supports) to `[project].dependencies` in `backend/pyproject.toml`. Add no direct `onnxruntime` or `numpy` dependency (open question 2). Run `pip install -e "backend[dev]"` from the repo root and confirm it completes.
     - Verify against the installed version, without loading a model: the `TextEmbedding.__init__` parameter names (`cache_dir`, `local_files_only` through kwargs), `embed(..., batch_size=...)` returning a generator of ndarrays, and the `list_supported_models()` keys (`model`, `dim`) for `BAAI/bge-small-en-v1.5` (design Risks 5 and 6: run `cd backend; mypy` once the adapter exists in 4.3). Record the findings for task 4.6.
     - _Requirements: 4.10, 4.11_
+    - Notes (task 4.2):
+      - `.\.venv\Scripts\python.exe -m pip index versions fastembed` (exit 0), first two lines: `fastembed (0.9.1)` and `Available versions: 0.9.1, 0.9.0, 0.8.1, 0.8.0, ...` (a third line `  INSTALLED: 0.9.1`; pip prints an experimental-command warning on stderr first).
+      - `backend/pyproject.toml`: added `"fastembed>=0.9.1",` as the last `[project].dependencies` entry. No direct `onnxruntime` or `numpy`.
+      - `pip install -e "backend[dev]"` ran in the background (log `pip_g4.log`): `Successfully installed recromancer-0.1.0`, `PIP_DONE exit=0`. fastembed 0.9.1, onnxruntime 1.32.0, numpy 2.4.6 were already satisfied.
+      - `fastembed.__version__` is `0.9.1`.
+      - `TextEmbedding.__init__(self, model_name='BAAI/bge-small-en-v1.5', cache_dir: str | None = None, threads: int | None = None, providers=None, cuda=Device.AUTO, device_ids=None, lazy_load: bool = False, **kwargs: Any)`. `cache_dir` exists and `**kwargs` exists.
+      - `local_files_only` is not a named parameter. It is read from kwargs: `fastembed/text/text_embedding_base.py:19` (`self._local_files_only = kwargs.pop("local_files_only", False)`), passed on at `fastembed/text/onnx_embedding.py:277` and `:315`; `fastembed/common/model_management.py:644` reads `kwargs.get("local_files_only", False)` and lines 646 to 648 force it to True when `HF_HUB_OFFLINE` is `1`, `TRUE`, `YES` or `ON`. Docstring at `fastembed/text/text_embedding.py:116`.
+      - `TextEmbedding.embed(self, documents: str | Iterable[str], batch_size: int = 256, parallel: int | None = None, **kwargs)`. `inspect.isgeneratorfunction(TextEmbedding.embed)` is True. The return annotation is `Iterable[ndarray[..., float64 | float32 | float16 | int8 | int64 | int32]]` (a union of ndarray dtypes), so the adapter needs `.tolist()` and a type-safe conversion under mypy.
+      - `list_supported_models()` entry for `BAAI/bge-small-en-v1.5` has keys `additional_files, description, dim, license, model, model_file, size_in_GB, sources, tasks`; `model` is `BAAI/bge-small-en-v1.5` and `dim` is `384`. Risk 5 confirmed.
+      - Risk 6 (part): fastembed ships `py.typed` (`fastembed/py.typed` exists). The mypy run happens in 4.3.
 
-  - [ ] 4.3 Implement `FastembedEmbedder` and its unit tests FE
+  - [x] 4.3 Implement `FastembedEmbedder` and its unit tests FE
     - Create `backend/src/recromancer/embed/fastembed_embedder.py` per the design: `fastembed` imported only inside `_default_model_factory` and `_lookup_dimensions` (never at module level), `model_factory` test seam, `model_id` and `dimensions` properties (an unknown model id fails at first use naming the id), `embed([])` returns `[]` without touching the factory, `anyio.to_thread.run_sync` with the default `abandon_on_cancel=False`, lazy model construction under a `threading.Lock`, batches of at most 64 with `batch_size=64`, `.tolist()` conversion, dimension check naming both numbers, normalisation per algorithm A5 (re-normalise when the norm is off by more than 1e-4, error when zero or non-finite), `cache_dir` passed explicitly and `local_files_only=True` when offline, one attempt and no retry loop, every load or embed failure mapped to `RecromancerError(DEPENDENCY_UNAVAILABLE)` naming the model id, `from None`. Mark the two real-library functions `# pragma: no cover`. Imports `domain.errors`, the stdlib, `anyio` only (contracts C6, C7).
     - Write `backend/tests/unit/test_fastembed_embedder.py` (FE) with a fake model factory and no `fastembed` or `onnxruntime` import: 150 texts give batches 64, 64, 22 in order and run in a worker thread; empty input never calls the factory; dimension mismatch names both numbers; a failing factory and the offline flag (`local_files_only` passed); a Hypothesis check that any non-zero finite vector comes back with norm 1.0 within 1e-3; an AST check that `fastembed` is imported only under `embed/` and never at module level; named test `test_errors_do_not_echo_input_text`.
     - Run `cd backend; mypy` and confirm `--strict` accepts the adapter (Risk 6); record the result.
     - _Requirements: 4.1, 4.3, 4.4, 4.5, 4.8, 4.12, 4.13_
+    - Notes (task 4.3):
+      - `cd backend; ..\.venv\Scripts\mypy.exe` printed `Success: no issues found in 94 source files` (Risk 6: `--strict` accepts the adapter; fastembed's `py.typed` is honoured). The default factory builds kwargs as `dict[str, Any]` so `**kwargs` type-checks without a `type: ignore`.
+      - `pytest --no-cov -q tests/unit/test_fastembed_embedder.py`: `14 passed`. `ruff check .` and `ruff format --check .` clean; `lint-imports`: 8 kept, 0 broken.
+      - An unknown model id raises `RecromancerError(DEPENDENCY_UNAVAILABLE, "embedding model <id> is not supported")` at first use of `dimensions`. The constructor takes an extra `dimensions_lookup` seam.
 
-  - [ ] 4.4 Add `build_embedder` and wire the default CLI path
+  - [x] 4.4 Add `build_embedder` and wire the default CLI path
     - In `bootstrap.py` add `build_embedder(settings) -> Embedder` constructing `FastembedEmbedder` from `embedding_model_id`, `embedding_cache_dir` and `embedding_offline`, assigned to a typed `Embedder` variable so mypy proves the structural match. Replace the Group 3 fail-closed default in `ingest_cli.main` with `bootstrap.build_embedder` (remove the `no embedder is configured` branch and its test, keep the injected seam).
     - Extend `test_bootstrap_ingestion.py` and `test_ingest_cli.py` to check that `build_embedder` returns an object with the settings' model id and, without calling `embed`, that the default factory is `build_embedder`; no test downloads or loads a model. Run `lint-imports`; only `bootstrap` may import `embed` (C6) and the count of contracts must be unchanged.
     - _Requirements: 4.6, 6.2, 7.2_
+    - Notes (task 4.4):
+      - `bootstrap.build_embedder` builds a `FastembedEmbedder` (lazy; no model load, no fastembed import) into a typed `Embedder` variable and is in `__all__`. `ingest_cli.main` resolves `build_embedder if embedder_factory is None else embedder_factory` at call time; `_NO_EMBEDDER` and its branch are removed, and the module docstring is updated.
+      - Tests: removed `test_no_embedder_configured_fails_closed`; added `test_default_embedder_factory_is_build_embedder` (monkeypatched stub called once with `Settings`, run succeeds) and two `build_embedder` tests (model id, `_cache_dir`, `_offline`, `_model is None`, `_dimensions is None`). No model is loaded and `.dimensions` is never read on a real adapter.
+      - `docs/DEV_SETUP.md`: only the closed-default sentence pair was replaced.
+      - Results: 44 passed (the three test files); `ruff check` and `ruff format --check` clean; `mypy` no issues in 94 files; `lint-imports`: `Contracts: 8 kept, 0 broken.`
 
-  - [ ] 4.5 Write the real-model test RM
+  - [x] 4.5 Write the real-model test RM
     - Create `backend/tests/integration/test_real_embedder.py`. It runs a subprocess (`sys.executable -c ...`) so an import crash or a `ValueError` from an empty cache cannot kill pytest. The child builds `FastembedEmbedder(offline=True, cache_dir=<RECROMANCER_EMBEDDING_CACHE_DIR or None>)`, embeds two sample texts and prints `{"n": 2, "dims": 384, "norms": [...]}`. A non-zero exit or any error output skips with the reason `embedding model not available locally`; otherwise the test asserts two vectors, 384 dimensions and norm 1.0 within 1e-3. The test never downloads a model and must finish within 60 seconds. Pass the environment to the child through an explicit mapping, never by reading the real environment in the test body outside `config`.
     - _Requirements: 4.8, 4.9_
+    - Notes (task 4.5):
+      - `backend/tests/integration/test_real_embedder.py`: one test. The cache dir comes from `config.read_environment()`; the child env is a copy of it plus `HF_HUB_OFFLINE=1` (the child can never download). The child runs `FastembedEmbedder(offline=True)` and prints one JSON line (`n`, `dims`, `lengths`, `norms`). "Error output" is read as a non-zero exit, a `Traceback` or `RecromancerError` in stderr, a timeout (50 s) or unparsable stdout; harmless stderr warnings with exit 0 and valid JSON do not skip.
+      - Run: `1 skipped` (`embedding model not available locally`) in 2.45 s; the model is not in the default cache until step 4.7.
+      - `%TEMP%\fastembed_cache` was absent before; afterwards it exists but is empty (0 entries), so nothing was downloaded.
+      - `ruff check` and `ruff format --check` clean; `mypy` no issues in 95 files; `lint-imports` 8 kept, 0 broken; `test_no_environ_reads.py` 15 passed.
 
-  - [ ] 4.6 Record the fastembed findings in DEV_SETUP
+  - [x] 4.6 Record the fastembed findings in DEV_SETUP
     - Add to `docs/DEV_SETUP.md` the R4.11 findings recorded in 4.2 and the design's V1 section: the model download source (`Qdrant/bge-small-en-v1.5-onnx-Q`, a quantized export), the default cache location (`%TEMP%\fastembed_cache`, override `FASTEMBED_CACHE_PATH`), the cache-directory parameter name, the offline option, the L2-normalisation result, the one-time first download (about 64 MiB, over 60 seconds) and the Hugging Face warnings that are expected on Windows. Reference the manual step 4.7.
     - _Requirements: 4.11_
+    - Notes (task 4.6):
+      - Added one subsection `### fastembed notes` to `docs/DEV_SETUP.md` ("Evidence ingestion"), after "Embedding cache directory" and before "Venv check". Only lines were added; no existing line changed.
+      - Covers library and model, download source, cache location and `cache_dir`, offline options, normalisation, first download and the exact 4.7 commands, expected Windows warnings, and the optional real-model test.
 
   - [ ] 4.7 MANUAL (user): first real ingest of Ledgerline
     - **MANUAL (user). The agent must not run these commands**, because the first model load took 64.3 seconds, over the 60 second cap. The agent stops here, tells the user the commands, and waits for the user to report the output.

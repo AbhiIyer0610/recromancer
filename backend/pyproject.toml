@@ -18,6 +18,7 @@ dependencies = [
   "psycopg-pool>=3.3",
   "anyio>=4.16",
   "uvicorn>=0.54",
+  "fastembed>=0.9.1",
 ]
 
 [project.optional-dependencies]

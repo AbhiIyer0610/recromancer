@@ -83,8 +83,9 @@ python -m recromancer.ingest_cli src\recromancer\ingest\fixtures\ledgerline
 The ingest command prints one line, `items=<n> chunks=<n> unchanged=<n> absent=<n>`. A second run over the same
 bundle prints `chunks=0`, because nothing changed.
 
-Until the real embedding adapter lands (Group 4), the CLI without an injected embedder exits 1 with
-`no embedder is configured`. This is intentional: ingestion fails closed instead of storing chunks without vectors.
+The CLI uses the local fastembed adapter (`BAAI/bge-small-en-v1.5`, 384 dimensions) through
+`bootstrap.build_embedder`. The first run downloads the model once (about 64 MiB, over 60 seconds); see the
+fastembed notes below and the manual download step.
 
 ### pgvector version check
 
@@ -108,6 +109,39 @@ $env:RECROMANCER_EMBEDDING_CACHE_DIR = "C:\Users\<you>\.cache\recromancer"
 
 or put the same key in `.env`. A related setting, `RECROMANCER_EMBEDDING_OFFLINE`, is described with the
 embedding adapter in Group 4.
+
+### fastembed notes
+
+- Library and model: `fastembed>=0.9.1` (installed 0.9.1); model `BAAI/bge-small-en-v1.5`, 384 dimensions.
+- Download source: the Hugging Face repo `Qdrant/bge-small-en-v1.5-onnx-Q`, a quantized ONNX export
+  (`model_optimized.onnx`), not the original BAAI repo.
+- Cache location: by default `%TEMP%\fastembed_cache` (from `tempfile.gettempdir()`), overridable with
+  `FASTEMBED_CACHE_PATH`. Recromancer always passes `cache_dir` (the fastembed parameter name) from
+  `RECROMANCER_EMBEDDING_CACHE_DIR` when it is set.
+- Offline: `RECROMANCER_EMBEDDING_OFFLINE=true` passes `local_files_only=True` (fastembed reads it from kwargs).
+  With an empty cache it fails with one line naming the model id. fastembed also forces offline when
+  `HF_HUB_OFFLINE` is `1`, `true`, `yes` or `on`.
+- Vectors: measured L2-normalised (norm 1.0, float32). The adapter re-checks and re-normalises if the norm is
+  off by more than 1e-4.
+- First download: about 64 MiB (67,181,330 bytes measured). The first load took 64.3 s, over the 60 s command
+  limit, so run it once by hand (the manual step, task 4.7). From `backend/` with the venv active and the
+  compose database running:
+
+```powershell
+$env:RECROMANCER_EMBEDDING_CACHE_DIR = "C:\Users\<you>\.cache\recromancer"
+python -m recromancer.db.migrate
+python -m recromancer.ingest_cli src\recromancer\ingest\fixtures\ledgerline
+```
+
+  Expected: one line `items=<n> chunks=<n> unchanged=0 absent=0`. A second run prints
+  `chunks=0 unchanged=<n>`.
+- Expected Windows warnings on stderr during the download, printed by `huggingface_hub` directly (the CLI keeps
+  its own logs quiet), so the first run may show them even on success: symlinks are not supported (Developer
+  Mode off; the cache still works but uses more disk) and requests to the HF Hub are unauthenticated. Both are
+  harmless.
+- The optional real-model test `tests/integration/test_real_embedder.py` runs only when the model is already
+  cached. It never downloads (it sets `HF_HUB_OFFLINE` for its child) and otherwise skips with "embedding model
+  not available locally".
 
 ### Venv check
 

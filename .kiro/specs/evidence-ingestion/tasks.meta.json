@@ -369,6 +369,78 @@
         "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
         "timestamp": 1795790156847
       }
+    ],
+    "4.1 Verify the prerequisite and stop if it fails": [
+      {
+        "executionId": "a26d7a14-2192-408e-9d64-a8c690b26d3b",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1795797611851
+      },
+      {
+        "executionId": "a26d7a14-2192-408e-9d64-a8c690b26d3b",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1795797651272
+      }
+    ],
+    "4.2 Add the `fastembed` dependency and verify the library facts": [
+      {
+        "executionId": "a26d7a14-2192-408e-9d64-a8c690b26d3b",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1795797651723
+      },
+      {
+        "executionId": "a26d7a14-2192-408e-9d64-a8c690b26d3b",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1795797828708
+      }
+    ],
+    "4.3 Implement `FastembedEmbedder` and its unit tests FE": [
+      {
+        "executionId": "a26d7a14-2192-408e-9d64-a8c690b26d3b",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1795797828935
+      },
+      {
+        "executionId": "a26d7a14-2192-408e-9d64-a8c690b26d3b",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1795797993662
+      }
+    ],
+    "4.4 Add `build_embedder` and wire the default CLI path": [
+      {
+        "executionId": "a26d7a14-2192-408e-9d64-a8c690b26d3b",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1795797993937
+      },
+      {
+        "executionId": "a26d7a14-2192-408e-9d64-a8c690b26d3b",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1795798108419
+      }
+    ],
+    "4.5 Write the real-model test RM": [
+      {
+        "executionId": "a26d7a14-2192-408e-9d64-a8c690b26d3b",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1795798108621
+      },
+      {
+        "executionId": "a26d7a14-2192-408e-9d64-a8c690b26d3b",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1795798124945
+      }
+    ],
+    "4.6 Record the fastembed findings in DEV_SETUP": [
+      {
+        "executionId": "a26d7a14-2192-408e-9d64-a8c690b26d3b",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1795798125986
+      },
+      {
+        "executionId": "a26d7a14-2192-408e-9d64-a8c690b26d3b",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1795798197818
+      }
     ]
   }
 }

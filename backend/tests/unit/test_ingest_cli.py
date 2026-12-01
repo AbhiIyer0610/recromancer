@@ -209,12 +209,23 @@ def test_wrong_argument_count_prints_usage_and_calls_no_factory(
     assert calls == []
 
 
-def test_no_embedder_configured_fails_closed(tmp_path: Path) -> None:
+def test_default_embedder_factory_is_build_embedder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[Settings] = []
+
+    def stub(settings: Settings) -> FakeEmbedder:
+        seen.append(settings)
+        return FakeEmbedder()
+
+    monkeypatch.setattr("recromancer.ingest_cli.build_embedder", stub)
     root = _bundle(tmp_path, {"item-1": "alpha"})
     result = _run([str(root)], tmp_path, embedder=None)
-    assert result.code == 1
-    assert result.out == ""
-    assert result.err == "no embedder is configured\n"
+    assert result.code == 0
+    assert result.err == ""
+    assert result.out == "items=1 chunks=1 unchanged=0 absent=0\n"
+    assert len(seen) == 1
+    assert isinstance(seen[0], Settings)
 
 
 def test_unexpected_exception_is_reported_by_class_name_only(tmp_path: Path) -> None:
