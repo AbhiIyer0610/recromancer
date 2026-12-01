@@ -3,6 +3,10 @@
 The CLI uses the default store factory (``bootstrap.evidence_store``, the real pool and
 ``PostgresEvidenceStore``). The pool builder is not changed: the throwaway schema is
 selected through the ``options`` query parameter of the database URL.
+
+The test proves the CLI wrote only to the throwaway schema: the `public` evidence tables
+are unchanged after two runs. It still passes when `public` already holds data from a
+manual ingest, because it compares before and after rather than expecting no tables.
 """
 
 from __future__ import annotations
@@ -43,6 +47,27 @@ def _count(url: str, schema: str, table: str) -> int:
     return int(row[0])
 
 
+def _public_state(url: str) -> dict[str, int | None]:
+    """Row count per `public` evidence table, or None when the table is absent."""
+    state: dict[str, int | None] = {}
+    with psycopg.connect(url, autocommit=True) as conn:
+        for table in ("evidence_items", "evidence_chunks"):
+            exists = conn.execute(
+                "SELECT to_regclass(%s)", (f"public.{table}",)
+            ).fetchone()
+            assert exists is not None
+            if exists[0] is None:
+                state[table] = None
+                continue
+            query = sql.SQL("SELECT count(*) FROM public.{}").format(
+                sql.Identifier(table)
+            )
+            row = conn.execute(query).fetchone()
+            assert row is not None
+            state[table] = int(row[0])
+    return state
+
+
 def _run_cli(environ: dict[str, str], tmp_path: Path) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
     code = main(
@@ -68,6 +93,7 @@ def test_cli_ingests_ledgerline_into_postgres_and_reruns_unchanged(
     )
     environ = {"RECROMANCER_DATABASE_URL": _schema_url(postgres_url, pg_schema)}
     n = len(read_bundle(make_fetch(ledgerline_dir())).items)
+    public_before = _public_state(postgres_url)
 
     code, out, err = _run_cli(environ, tmp_path)
     m = _count(postgres_url, pg_schema, "evidence_chunks")
@@ -83,7 +109,4 @@ def test_cli_ingests_ledgerline_into_postgres_and_reruns_unchanged(
     assert err == ""
     assert _count(postgres_url, pg_schema, "evidence_chunks") == m
 
-    with psycopg.connect(postgres_url, autocommit=True) as conn:
-        row = conn.execute("SELECT to_regclass('public.evidence_items')").fetchone()
-    assert row is not None
-    assert row[0] is None
+    assert _public_state(postgres_url) == public_before

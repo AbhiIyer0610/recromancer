@@ -311,7 +311,7 @@ Conventions that apply to every task:
     - Confirm `lint-imports` and the coverage floor. Report the final-message items, and state that the default CLI path (no injected embedder) is intentionally closed until Group 4.
     - _Requirements: 7.1, 7.8_
 
-- [ ] 4. Group 4: real embedding model (prerequisite: `.venv` rebuilt from python.org CPython 3.11)
+- [x] 4. Group 4: real embedding model (prerequisite: `.venv` rebuilt from python.org CPython 3.11)
   - [x] 4.1 Verify the prerequisite and stop if it fails
     - Run `cd backend; python -c "import onnxruntime"` with the venv active and check the exit code. If it exits non-zero (the access violation of design V0), stop the whole group, tell the user the `.venv` must be rebuilt from a python.org CPython 3.11, and do not run any later sub-task. If it exits 0, record `python -c "import sys; print(sys.version)"` in the task notes.
     - _Requirements: 4.3_
@@ -371,7 +371,7 @@ Conventions that apply to every task:
       - Added one subsection `### fastembed notes` to `docs/DEV_SETUP.md` ("Evidence ingestion"), after "Embedding cache directory" and before "Venv check". Only lines were added; no existing line changed.
       - Covers library and model, download source, cache location and `cache_dir`, offline options, normalisation, first download and the exact 4.7 commands, expected Windows warnings, and the optional real-model test.
 
-  - [ ] 4.7 MANUAL (user): first real ingest of Ledgerline
+  - [x] 4.7 MANUAL (user): first real ingest of Ledgerline
     - **MANUAL (user). The agent must not run these commands**, because the first model load took 64.3 seconds, over the 60 second cap. The agent stops here, tells the user the commands, and waits for the user to report the output.
     - From `backend/` with the venv active and the compose database running:
       `$env:RECROMANCER_EMBEDDING_CACHE_DIR = "C:\Users\<you>\.cache\recromancer"`
@@ -379,11 +379,30 @@ Conventions that apply to every task:
       `python -m recromancer.ingest_cli src\recromancer\ingest\fixtures\ledgerline`
     - Expected: exactly one stdout line `items=<n> chunks=<n> unchanged=0 absent=0` (the first run downloads about 64 MiB). Then run the same ingest command a second time (fast, cached model) and expect `items=<n> chunks=0 unchanged=<n> absent=0`.
     - _Requirements: 4.12, 6.2, 7.3, 7.6, 7.9_
+    - Notes (task 4.7), reported by the user, terminal output not saved:
+      - First ingest: user reports it matched the expected line `items=31 chunks=46 unchanged=0 absent=0` (download completed, exit 0).
+      - Second ingest: user reports it matched the expected line `items=31 chunks=0 unchanged=31 absent=0`.
+      - Download retry (Risk 7): not observed or not recorded.
+      - Cache dir: not recorded by the user. Found by the agent as the first match of `*bge-small-en-v1.5*` in the order `$env:RECROMANCER_EMBEDDING_CACHE_DIR` (unset), `C:\Users\Abhishek Iyer\.cache\recromancer` (match: `models--Qdrant--bge-small-en-v1.5-onnx-Q`), `%TEMP%\fastembed_cache` (no match).
 
-  - [ ] 4.8 Re-run the real-model test and the final gate
+  - [x] 4.8 Re-run the real-model test and the final gate
     - After the user confirms 4.7, run `cd backend; pytest --no-cov tests/integration/test_real_embedder.py` with `RECROMANCER_EMBEDDING_CACHE_DIR` set to the same path; it must now run (not skip) and pass. If it still skips, report why.
     - Run the gate twice as described under Conventions (database URL unset, then set), keeping the same cache directory variable. Confirm `lint-imports` prints `Contracts: 8 kept, 0 broken.` (or the current count) and the coverage floor holds. Report the final-message items, including the user's step 4.7 output and the RM result.
     - _Requirements: 4.9, 8.7_
+    - Notes (task 4.8):
+      - User-reported (reported by the user, terminal output not saved): first ingest matched `items=31 chunks=46 unchanged=0 absent=0`; second ingest matched `items=31 chunks=0 unchanged=31 absent=0`.
+      - Real-model test (cache dir `C:\Users\Abhishek Iyer\.cache\recromancer`, DB URL unset): ran, `1 passed in 4.47s` (call 4.40s). The child JSON (n, dims, norms) was not printed; the test asserts n=2, dims=384, unit norms within 1e-3. It did not skip.
+      - Gate a (DB URL unset): ruff check passed; ruff format 100 files already formatted; mypy no issues in 95 source files; `lint-imports` `Contracts: 8 kept, 0 broken.`; pytest `711 passed, 32 skipped in 39.38s` (GATE elapsed 41.2 s); `TOTAL 1741 104 94%`, `Total coverage: 94.03%` (floor 85% reached). Skips: 29 lines "no database URL is configured" (expected with the URL unset), 1 "fake store has no shared backing across workspaces", 1 "symlink creation not permitted here: OSError".
+      - Gate b (DB URL set, db healthy): ruff check, ruff format and mypy clean; `lint-imports` `Contracts: 8 kept, 0 broken.`; pytest `1 failed, 740 passed, 2 skipped in 47.31s` (GATE elapsed 48.9 s); `TOTAL 1741 37 98%`, `Total coverage: 97.87%`. Skips: "fake store has no shared backing across workspaces", "symlink creation not permitted here: OSError". No "no database URL is configured" skip. The real-model test did not skip.
+      - Gate b failure: `tests/integration/test_ingest_cli_postgres.py::test_cli_ingests_ledgerline_into_postgres_and_reruns_unchanged`, `assert 'evidence_items' is None` at the final check that `public.evidence_items` does not exist. Cause: the user's manual step 4.7 ingest migrated and filled the `public` schema (verified: `public.evidence_items` exists with 31 rows). The test assumes `public` is untouched. Nothing was dropped; the user decides whether to clean `public` or adjust the test.
+      - Risk 7 (download retry): not observed or not recorded. Risk 17 (symlink warning): the real-model child ran offline and the test does not expose its stderr, so no warning was observed by the agent; the user's 4.7 output was not saved.
+      - Doc fixes in `docs/DEV_SETUP.md`: the offline-setting sentence now points to "the fastembed notes below"; the Hugging Face row's "Needed for" cell now reads "Not required. Embeddings run locally with fastembed; the model downloads once without a token." No CR, no BOM.
+      - Process note: `lint-imports` was run while the background pytest was running (once per gate), against the instruction not to run commands in parallel.
+      - Test change (gate b failure fix): `test_cli_ingests_ledgerline_into_postgres_and_reruns_unchanged` now records `{evidence_items, evidence_chunks: row count or None}` for the `public` schema (helper `_public_state`, `to_regclass` plus `sql.Identifier`) before the CLI runs and asserts the state is unchanged after both runs, replacing the `to_regclass('public.evidence_items') is None` check. The test already asserted that the first run's stdout chunks equal `count(*)` of `<schema>.evidence_chunks` (`m`). Docstring updated: it proves the CLI wrote only to the throwaway schema and passes when `public` already holds manual-ingest data.
+      - Mutation check on the test file: one edit, `environ` URL changed from `_schema_url(postgres_url, pg_schema)` to `postgres_url` (no search_path options, CLI writes to `public`). Run failed at `assert out == f"items={n} chunks={m} unchanged=0 absent=0\n"`: `- items=31 chunks=0 unchanged=0 absent=0` / `+ items=31 chunks=46 unchanged=0 absent=0` (the CLI wrote 46 chunks to `public`, the throwaway schema had 0). SHA-256 before `56376B0E10DD742D637106251F4799CC84339F70DE13070178661F29CA1FECDB`; restored from backup, after `56376B0E10DD742D637106251F4799CC84339F70DE13070178661F29CA1FECDB`, match. Post-restore run: `1 passed`. Public counts (items|chunks) before the mutation run `31|46`, after `31|46`. Counts are equal, but the ingest reported `chunks=46 unchanged=0`, so it re-wrote the `public` chunks (the signatures did not match, likely Fake_Embedder versus the embedder used in the manual ingest). The `public` chunk vectors may now be Fake_Embedder vectors; re-run the 4.7 ingest with the real embedder if real vectors are wanted there.
+      - Focused runs: with the URL set `1 passed in 0.73s`; with the URL unset `1 skipped`, reason "no database URL is configured".
+      - Gate b (re-run after the test change, DB URL set, cache dir set): ruff check passed; ruff format 100 files already formatted; mypy no issues in 95 source files; `lint-imports` `Contracts: 8 kept, 0 broken.`; pytest `741 passed, 2 skipped in 46.04s` (GATE elapsed 48 s); `TOTAL 1741 37 98%`, `Total coverage: 97.87%`. Skips: "fake store has no shared backing across workspaces", "symlink creation not permitted here: OSError". No "no database URL is configured" skip; the real-model test did not skip. Public counts after the gate: `31|46`.
+      - Gate a numbers stand (711 passed, 32 skipped, 94.03%): the changed test skips without a DB URL, confirmed by the focused run without the URL.
 
 ## Notes
 

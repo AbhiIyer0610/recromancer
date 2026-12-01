@@ -34,7 +34,7 @@ user and password from your `.env`.
 | Done | Item | Needed for |
 |---|---|---|
 | [ ] | Anthropic API key | Answer generation and repair |
-| [ ] | Hugging Face account + access token (read) | Embeddings and small models via hosted inference |
+| [ ] | Hugging Face account + access token (read) | Not required. Embeddings run locally with fastembed; the model downloads once without a token. |
 | [ ] | GitHub fine-grained personal access token, read-only on the synthetic repo | Live ingestion demo |
 | [ ] | Public GitHub repo for the project | Submission requirement |
 | [ ] | Vercel account (Hobby is free) | Deployment |
@@ -107,8 +107,7 @@ directory, which Windows may clean. Set a stable absolute path instead, for exam
 $env:RECROMANCER_EMBEDDING_CACHE_DIR = "C:\Users\<you>\.cache\recromancer"
 ```
 
-or put the same key in `.env`. A related setting, `RECROMANCER_EMBEDDING_OFFLINE`, is described with the
-embedding adapter in Group 4.
+or put the same key in `.env`. A related setting, `RECROMANCER_EMBEDDING_OFFLINE`, is described in the fastembed notes below.
 
 ### fastembed notes
 

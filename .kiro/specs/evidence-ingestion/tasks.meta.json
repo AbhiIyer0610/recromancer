@@ -441,6 +441,37 @@
         "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
         "timestamp": 1795798197818
       }
+    ],
+    "4.7 MANUAL (user): first real ingest of Ledgerline": [
+      {
+        "executionId": "e16f99a9-0b1a-499f-8740-7a87eac08e65",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796148347118
+      }
+    ],
+    "4.8 Re-run the real-model test and the final gate": [
+      {
+        "executionId": "e16f99a9-0b1a-499f-8740-7a87eac08e65",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796148355594
+      },
+      {
+        "executionId": "d6758c8c-c23f-4223-8082-9dd85c053cfe",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796149878570
+      },
+      {
+        "executionId": "d6758c8c-c23f-4223-8082-9dd85c053cfe",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796150069570
+      }
+    ],
+    "4. Group 4: real embedding model (prerequisite: `.venv` rebuilt from python.org CPython 3.11)": [
+      {
+        "executionId": "d6758c8c-c23f-4223-8082-9dd85c053cfe",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796150069658
+      }
     ]
   }
 }
