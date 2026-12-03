@@ -17,6 +17,7 @@ from typing import Protocol
 import structlog
 from fastapi import FastAPI
 from psycopg_pool import PoolTimeout
+from pydantic import SecretStr
 
 from recromancer.api.app import Lifespan, create_app
 from recromancer.config import Settings, load_dotenv
@@ -34,9 +35,12 @@ from recromancer.ingest.chunking import (
     DEFAULT_CHUNK_SIZE,
     chunk_item,
 )
+from recromancer.llm.anthropic_chat import AnthropicChatModel
 from recromancer.observability import configure_logging
+from recromancer.service.ask import AskService
 from recromancer.service.ingestion import IngestionService
 from recromancer.service.ports import (
+    ChatModel,
     Clock,
     DbDiagnostics,
     Embedder,
@@ -48,6 +52,8 @@ __all__ = [
     "SystemClock",
     "app_factory",
     "build_app",
+    "build_ask_service",
+    "build_chat_model",
     "build_db_diagnostics",
     "build_embedder",
     "build_ingestion_service",
@@ -101,6 +107,17 @@ def build_app(settings: Settings, *, clock: Clock | None = None) -> FastAPI:
     )
     pool = build_pool(settings.database_url)
     probe: ReadinessProbe = PostgresReadinessProbe(pool)
+    # The evidence store shares the lazily opened pool (opened by pool_lifespan
+    # with wait=False). No embedder warm-up (design Decision 2): the embedding
+    # model loads on the first ask.
+    store: EvidenceStore = PostgresEvidenceStore(pool)
+    ask_service = build_ask_service(
+        settings,
+        store=store,
+        embedder=build_embedder(settings),
+        chat_model=build_chat_model(settings, clock=clock),
+        clock=clock,
+    )
     app = create_app(
         readiness=probe,
         clock=clock,
@@ -108,6 +125,9 @@ def build_app(settings: Settings, *, clock: Clock | None = None) -> FastAPI:
         lifespan=pool_lifespan(pool),
         demo_mode=settings.demo_mode,
         production=settings.production,
+        ask_service=ask_service,
+        evidence_store=store,
+        chat_bundle_id=settings.chat_bundle_id,
     )
     structlog.get_logger(__name__).info(
         "starting", settings=settings.log_safe_summary()
@@ -153,6 +173,38 @@ def build_embedder(settings: Settings) -> Embedder:
         offline=settings.embedding_offline,
     )
     return embedder
+
+
+def build_chat_model(settings: Settings, *, clock: Clock) -> ChatModel:
+    """Build the Anthropic adapter. A blank key fails per request, never here."""
+    chat_model: ChatModel = AnthropicChatModel(
+        api_key=settings.anthropic_api_key or SecretStr(""),
+        model_id=settings.anthropic_model_id,
+        base_url=settings.anthropic_base_url,
+        timeout_seconds=settings.anthropic_timeout_seconds,
+        clock=clock,
+    )
+    return chat_model
+
+
+def build_ask_service(
+    settings: Settings,
+    *,
+    store: EvidenceStore,
+    embedder: Embedder,
+    chat_model: ChatModel,
+    clock: Clock,
+) -> AskService:
+    return AskService(
+        embedder=embedder,
+        store=store,
+        chat_model=chat_model,
+        bundle_id=settings.chat_bundle_id,
+        k=settings.retrieval_k,
+        similarity_floor=settings.similarity_floor,
+        max_tokens=settings.anthropic_max_tokens,
+        clock=clock,
+    )
 
 
 def build_ingestion_service(

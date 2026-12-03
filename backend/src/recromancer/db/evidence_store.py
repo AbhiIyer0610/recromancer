@@ -21,6 +21,7 @@ from recromancer.domain.evidence import (
     EvidenceItem,
     ItemKind,
     ItemWrite,
+    ScoredChunk,
     SourceLocator,
     StoredChunk,
     StoredItem,
@@ -29,6 +30,7 @@ from recromancer.domain.evidence import (
 __all__ = ["EMBEDDING_DIMENSIONS", "PostgresEvidenceStore"]
 
 EMBEDDING_DIMENSIONS = 384
+MAX_SEARCH_K = 50
 
 _T = TypeVar("_T")
 
@@ -74,6 +76,37 @@ _GET_CHUNKS_SQL = (
     "WHERE c.workspace_id = %s AND c.bundle_id = %s AND c.item_id = %s "
     "ORDER BY c.position"
 )
+
+
+_SEARCH_SQL = (
+    "SELECT c.chunk_id, c.position, c.start_offset, c.end_offset, c.text, "
+    "c.embedding_model, i.kind, i.author, i.occurred_at, i.title, i.url, i.path, "
+    "c.item_id, 1 - (c.embedding <=> %(vector)s::vector) AS similarity "
+    "FROM evidence_chunks c JOIN evidence_items i "
+    "ON i.workspace_id = c.workspace_id AND i.bundle_id = c.bundle_id "
+    "AND i.item_id = c.item_id "
+    "WHERE c.workspace_id = %(workspace_id)s AND c.bundle_id = %(bundle_id)s "
+    "AND c.embedding_model = %(embedding_model)s "
+    'ORDER BY c.embedding <=> %(vector)s::vector ASC, c.chunk_id COLLATE "C" ASC '
+    "LIMIT %(k)s"
+)
+
+
+def _validate_search(vector: Sequence[float], k: object) -> None:
+    """Reject bad input before connecting; messages name fields, never values."""
+    if type(k) is not int or not 1 <= k <= MAX_SEARCH_K:
+        raise RecromancerError(
+            ErrorCode.VALIDATION_ERROR, f"k must be an int from 1 to {MAX_SEARCH_K}"
+        )
+    if len(vector) != EMBEDDING_DIMENSIONS:
+        raise RecromancerError(
+            ErrorCode.VALIDATION_ERROR,
+            f"vector must have {EMBEDDING_DIMENSIONS} dimensions",
+        )
+    if not all(math.isfinite(v) for v in vector):
+        raise RecromancerError(ErrorCode.VALIDATION_ERROR, "vector must be finite")
+    if not math.sqrt(sum(v * v for v in vector)) > 0.0:
+        raise RecromancerError(ErrorCode.VALIDATION_ERROR, "vector must be non-zero")
 
 
 def _vector_literal(vector: Sequence[float]) -> str:
@@ -248,3 +281,57 @@ class PostgresEvidenceStore:
             return tuple(stored)
 
         return await self._run("get_chunks", work)
+
+    async def search(
+        self,
+        vector: Sequence[float],
+        k: int,
+        bundle_id: str,
+        embedding_model: str,
+    ) -> list[ScoredChunk]:
+        _validate_search(vector, k)
+        literal = _vector_literal(vector)
+
+        def work() -> list[ScoredChunk]:
+            with self._pool.connection() as conn:
+                rows: list[Any] = conn.execute(
+                    _SEARCH_SQL,
+                    {
+                        "vector": literal,
+                        "workspace_id": self._workspace_id,
+                        "bundle_id": bundle_id,
+                        "embedding_model": embedding_model,
+                        "k": k,
+                    },
+                ).fetchall()
+            scored: list[ScoredChunk] = []
+            for row in rows:
+                kind: ItemKind = row[6]
+                chunk = Chunk(
+                    chunk_id=row[0],
+                    position=row[1],
+                    item_id=row[12],
+                    kind=kind,
+                    author=row[7],
+                    timestamp=row[8].astimezone(UTC),
+                    text=row[4],
+                    locator=SourceLocator(
+                        item_id=row[12],
+                        start_offset=row[2],
+                        end_offset=row[3],
+                        url=row[10],
+                        path=row[11],
+                    ),
+                )
+                scored.append(
+                    ScoredChunk(
+                        bundle_id=bundle_id,
+                        chunk=chunk,
+                        embedding_model=row[5],
+                        title=row[9],
+                        similarity=max(-1.0, min(1.0, float(row[13]))),
+                    )
+                )
+            return scored
+
+        return await self._run("search", work)

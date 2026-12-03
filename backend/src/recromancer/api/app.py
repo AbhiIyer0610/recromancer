@@ -10,8 +10,11 @@ from fastapi import FastAPI
 
 from recromancer.api.errors import ErrorBody, register_exception_handlers
 from recromancer.api.middleware import RequestContextMiddleware
+from recromancer.api.routes.ask import make_ask_router
+from recromancer.api.routes.evidence import make_evidence_router
 from recromancer.api.routes.health import make_health_router
-from recromancer.service.ports import Clock, IdGenerator, ReadinessProbe
+from recromancer.service.ask import AskService
+from recromancer.service.ports import Clock, EvidenceStore, IdGenerator, ReadinessProbe
 
 APP_TITLE = "Recromancer"
 APP_VERSION = "0.1.0"
@@ -32,6 +35,9 @@ def create_app(
     demo_mode: bool = True,
     production: bool = False,
     readyz_timeout_s: float = 5.0,
+    ask_service: AskService | None = None,
+    evidence_store: EvidenceStore | None = None,
+    chat_bundle_id: str = "ledgerline",
 ) -> FastAPI:
     """Build the FastAPI app.
 
@@ -64,4 +70,15 @@ def create_app(
         make_health_router(readiness, timeout_s=readyz_timeout_s),
         responses=_ERROR_RESPONSES,
     )
+    # A router is mounted only when its collaborator is given; otherwise the
+    # path is absent and the framework's own 404 applies.
+    if ask_service is not None:
+        app.include_router(
+            make_ask_router(ask_service, new_id=new_id), responses=_ERROR_RESPONSES
+        )
+    if evidence_store is not None:
+        app.include_router(
+            make_evidence_router(evidence_store, bundle_id=chat_bundle_id),
+            responses=_ERROR_RESPONSES,
+        )
     return app

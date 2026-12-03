@@ -268,6 +268,13 @@ def test_log_safe_summary_defaults() -> None:
         "embedding_model_id": "BAAI/bge-small-en-v1.5",
         "embedding_cache_dir": None,
         "embedding_offline": False,
+        "anthropic_model_id": "claude-sonnet-5-5",
+        "anthropic_base_url": "https://api.anthropic.com",
+        "anthropic_timeout_seconds": 30.0,
+        "anthropic_max_tokens": 1024,
+        "chat_bundle_id": "ledgerline",
+        "retrieval_k": 8,
+        "similarity_floor": 0.0,
     }
 
 
@@ -421,3 +428,115 @@ def test_every_setting_is_listed_in_env_example() -> None:
     for field in Settings.model_fields:
         assert f"RECROMANCER_{field.upper()}" in names
     assert "RECROMANCER_EMBEDDING_MODEL_ID=BAAI/bge-small-en-v1.5" in text.splitlines()
+
+
+# --- grounded-chat settings ---------------------------------------------------
+
+_SENTINEL = "sentinel-value-9x"
+
+
+def test_chat_setting_defaults() -> None:
+    s = Settings.from_env({})
+    assert s.anthropic_model_id == "claude-sonnet-5-5"
+    assert s.anthropic_base_url == "https://api.anthropic.com"
+    assert s.anthropic_timeout_seconds == 30.0
+    assert s.anthropic_max_tokens == 1024
+    assert s.chat_bundle_id == "ledgerline"
+    assert s.retrieval_k == 8
+    assert s.similarity_floor == 0.0
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "attr", "expected"),
+    [
+        ("ANTHROPIC_TIMEOUT_SECONDS", "1.0", "anthropic_timeout_seconds", 1.0),
+        ("ANTHROPIC_TIMEOUT_SECONDS", "120.0", "anthropic_timeout_seconds", 120.0),
+        ("ANTHROPIC_MAX_TOKENS", "64", "anthropic_max_tokens", 64),
+        ("ANTHROPIC_MAX_TOKENS", "4096", "anthropic_max_tokens", 4096),
+        ("RETRIEVAL_K", "1", "retrieval_k", 1),
+        ("RETRIEVAL_K", "50", "retrieval_k", 50),
+        ("SIMILARITY_FLOOR", "-1.0", "similarity_floor", -1.0),
+        ("SIMILARITY_FLOOR", "1.0", "similarity_floor", 1.0),
+        ("CHAT_BUNDLE_ID", "other", "chat_bundle_id", "other"),
+        ("ANTHROPIC_MODEL_ID", "m-1", "anthropic_model_id", "m-1"),
+        (
+            "ANTHROPIC_BASE_URL",
+            "http://127.0.0.1:9",
+            "anthropic_base_url",
+            "http://127.0.0.1:9",
+        ),
+    ],
+)
+def test_chat_setting_boundaries_accepted(
+    name: str, value: str, attr: str, expected: object
+) -> None:
+    s = Settings.from_env({f"RECROMANCER_{name}": value})
+    assert getattr(s, attr) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("ANTHROPIC_TIMEOUT_SECONDS", "0.99"),
+        ("ANTHROPIC_TIMEOUT_SECONDS", "120.01"),
+        ("ANTHROPIC_TIMEOUT_SECONDS", "nan"),
+        ("ANTHROPIC_TIMEOUT_SECONDS", "inf"),
+        ("ANTHROPIC_MAX_TOKENS", "63"),
+        ("ANTHROPIC_MAX_TOKENS", "4097"),
+        ("ANTHROPIC_MAX_TOKENS", "true"),
+        ("RETRIEVAL_K", "0"),
+        ("RETRIEVAL_K", "51"),
+        ("RETRIEVAL_K", "false"),
+        ("SIMILARITY_FLOOR", "-1.01"),
+        ("SIMILARITY_FLOOR", "1.01"),
+        ("SIMILARITY_FLOOR", "nan"),
+        ("SIMILARITY_FLOOR", "-inf"),
+    ],
+)
+def test_chat_setting_out_of_range_rejected(name: str, value: str) -> None:
+    err = _error({f"RECROMANCER_{name}": value})
+    assert err.code is ErrorCode.CONFIG_INVALID
+    assert f"RECROMANCER_{name}" in err.message
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "ANTHROPIC_MODEL_ID",
+        "ANTHROPIC_BASE_URL",
+        "ANTHROPIC_TIMEOUT_SECONDS",
+        "ANTHROPIC_MAX_TOKENS",
+        "CHAT_BUNDLE_ID",
+        "RETRIEVAL_K",
+        "SIMILARITY_FLOOR",
+    ],
+)
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_chat_setting_blank_rejected_without_fallback(name: str, blank: str) -> None:
+    err = _error({f"RECROMANCER_{name}": blank})
+    assert f"RECROMANCER_{name}" in err.message
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "ANTHROPIC_TIMEOUT_SECONDS",
+        "ANTHROPIC_MAX_TOKENS",
+        "RETRIEVAL_K",
+        "SIMILARITY_FLOOR",
+    ],
+)
+def test_chat_setting_non_numeric_error_hides_value(name: str) -> None:
+    err = _error({f"RECROMANCER_{name}": _SENTINEL})
+    assert f"RECROMANCER_{name}" in err.message
+    assert _SENTINEL not in err.message
+
+
+def test_log_safe_summary_keeps_key_redacted_with_chat_fields() -> None:
+    key = "sk-sentinel-key-123456"
+    summary = Settings.from_env(
+        {"RECROMANCER_ANTHROPIC_API_KEY": key, "RECROMANCER_RETRIEVAL_K": "5"}
+    ).log_safe_summary()
+    assert summary["anthropic_api_key"] == "***"
+    assert summary["retrieval_k"] == 5
+    assert key not in repr(summary)

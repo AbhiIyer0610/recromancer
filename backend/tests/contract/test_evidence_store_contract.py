@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.resources import files
+from typing import Any
 
 import pytest
 from psycopg_pool import ConnectionPool
@@ -23,7 +24,7 @@ from recromancer.domain.evidence import (
     StoredChunk,
 )
 from recromancer.service.ports import EvidenceStore
-from tests.fakes import FakeEvidenceStore
+from tests.fakes import FakeEvidenceStore, cosine_similarity
 from tests.fakes_api import FakeClock
 
 pytestmark = pytest.mark.anyio
@@ -132,15 +133,16 @@ async def _assert_matches(
 @pytest.fixture(params=["fake", "postgres"])
 def backend(request: pytest.FixtureRequest) -> Iterator[Backend]:
     if request.param == "fake":
-        fake = FakeEvidenceStore()
+        shared: dict[str, Any] = {"items": {}, "chunks": {}}
+        fake = FakeEvidenceStore(shared=shared)
 
         def inject_failure() -> None:
             fake._fail_on_item_ids = frozenset({ITEM})
 
-        def no_shared_backing() -> EvidenceStore:
-            pytest.skip("fake store has no shared backing across workspaces")
+        def other_fake() -> EvidenceStore:
+            return FakeEvidenceStore(workspace_id="other", shared=shared)
 
-        yield Backend("fake", fake, no_shared_backing, inject_failure)
+        yield Backend("fake", fake, other_fake, inject_failure)
         return
     url: str = request.getfixturevalue("postgres_url")
     schema: str = request.getfixturevalue("pg_schema")
@@ -258,3 +260,170 @@ async def test_other_workspace_sees_nothing(backend: Backend) -> None:
     assert await other.get_item(BUNDLE, ITEM) is None
     assert await other.get_chunks(BUNDLE, ITEM) == ()
     await _assert_matches(backend.store, write)
+
+
+# --- search (grounded-chat task 1.3) -------------------------------------------------
+
+MODEL = "model-x"
+
+
+def _axis(index: int, weight: float = 1.0) -> tuple[float, ...]:
+    """Unit-ish vector: `weight` on `index`, 1.0 on component 0 when index != 0."""
+    values = [0.0] * DIMENSIONS
+    values[index] = weight
+    if index != 0:
+        values[0] = 1.0
+    return tuple(values)
+
+
+def _write_one(
+    item_id: str,
+    vector: tuple[float, ...],
+    *,
+    bundle: str = BUNDLE,
+    model: str = MODEL,
+    title: str | None = None,
+    text: str | None = None,
+) -> ItemWrite:
+    item = _item(item_id, title or f"title of {item_id}")
+    chunk = _chunk(item, 0)
+    if text is not None:
+        chunk = Chunk(
+            chunk_id=chunk.chunk_id,
+            position=chunk.position,
+            item_id=chunk.item_id,
+            kind=chunk.kind,
+            author=chunk.author,
+            timestamp=chunk.timestamp,
+            text=text,
+            locator=chunk.locator,
+        )
+    return ItemWrite(
+        bundle_id=bundle,
+        subject_handle="priya-raman",
+        item=item,
+        signature="sig",
+        ingested_at=T1,
+        chunks=(EmbeddedChunk(chunk, vector, model),),
+    )
+
+
+async def test_search_returns_joined_fields(backend: Backend) -> None:
+    write = _write_one("item-a", _axis(0), title="Joined title")
+    await backend.store.replace_item(write)
+    results = await backend.store.search(_axis(0), 8, BUNDLE, MODEL)
+    assert len(results) == 1
+    got = results[0]
+    assert got.chunk == write.chunks[0].chunk
+    assert got.bundle_id == BUNDLE
+    assert got.embedding_model == MODEL
+    assert got.title == "Joined title"
+    assert got.similarity == pytest.approx(1.0, abs=1e-6)
+    assert -1.0 <= got.similarity <= 1.0
+
+
+async def test_search_orders_by_similarity_then_chunk_id_and_limits(
+    backend: Backend,
+) -> None:
+    # Three identical vectors force ties; ids are written out of order.
+    for item_id in ("item-c", "item-a", "item-b"):
+        await backend.store.replace_item(_write_one(item_id, _axis(0)))
+    await backend.store.replace_item(_write_one("item-d", _axis(1)))
+    await backend.store.replace_item(_write_one("item-e", _axis(2, 5.0)))
+    full = await backend.store.search(_axis(0), 50, BUNDLE, MODEL)
+    assert [s.chunk.item_id for s in full[:3]] == ["item-a", "item-b", "item-c"]
+    keys = [(-s.similarity, s.chunk.chunk_id) for s in full]
+    assert keys == sorted(keys)
+    assert len(full) == 5
+    for k in (1, 2, 4):
+        limited = await backend.store.search(_axis(0), k, BUNDLE, MODEL)
+        assert len(limited) == k
+        assert limited == full[:k]
+
+
+async def test_search_filters_by_bundle_and_model(backend: Backend) -> None:
+    await backend.store.replace_item(_write_one("item-a", _axis(0)))
+    await backend.store.replace_item(_write_one("item-b", _axis(0), bundle="bundle-b"))
+    await backend.store.replace_item(_write_one("item-c", _axis(0), model="model-y"))
+    found = await backend.store.search(_axis(0), 8, BUNDLE, MODEL)
+    assert [s.chunk.item_id for s in found] == ["item-a"]
+    found_b = await backend.store.search(_axis(0), 8, "bundle-b", MODEL)
+    assert [s.chunk.item_id for s in found_b] == ["item-b"]
+    found_y = await backend.store.search(_axis(0), 8, BUNDLE, "model-y")
+    assert [s.chunk.item_id for s in found_y] == ["item-c"]
+
+
+@pytest.mark.parametrize("bad_k", [True, False, 0, -1, 51, 1.0, "8", None], ids=repr)
+async def test_search_rejects_invalid_k(backend: Backend, bad_k: Any) -> None:
+    await backend.store.replace_item(_write_one("item-a", _axis(0)))
+    with pytest.raises(RecromancerError) as info:
+        await backend.store.search(_axis(0), bad_k, BUNDLE, MODEL)
+    assert info.value.code is ErrorCode.VALIDATION_ERROR
+    assert "k" in info.value.message
+
+
+@pytest.mark.parametrize(
+    ("vector", "field"),
+    [
+        ((1.0,) * (DIMENSIONS - 1), "dimensions"),
+        ((1.0,) * (DIMENSIONS + 1), "dimensions"),
+        ((float("nan"),) + (1.0,) * (DIMENSIONS - 1), "finite"),
+        ((float("inf"),) + (1.0,) * (DIMENSIONS - 1), "finite"),
+        ((-float("inf"),) + (1.0,) * (DIMENSIONS - 1), "finite"),
+        ((0.0,) * DIMENSIONS, "non-zero"),
+    ],
+    ids=["short", "long", "nan", "inf", "-inf", "zero"],
+)
+async def test_search_rejects_invalid_vector(
+    backend: Backend, vector: tuple[float, ...], field: str
+) -> None:
+    await backend.store.replace_item(_write_one("item-a", _axis(0)))
+    with pytest.raises(RecromancerError) as info:
+        await backend.store.search(vector, 8, BUNDLE, MODEL)
+    # A validation error (not DEPENDENCY_UNAVAILABLE) proves no query was run.
+    assert info.value.code is ErrorCode.VALIDATION_ERROR
+    assert field in info.value.message
+
+
+async def test_search_with_no_matches_returns_empty_list(backend: Backend) -> None:
+    assert await backend.store.search(_axis(0), 8, BUNDLE, MODEL) == []
+    await backend.store.replace_item(_write_one("item-a", _axis(0)))
+    assert await backend.store.search(_axis(0), 8, "no-such-bundle", MODEL) == []
+    assert await backend.store.search(_axis(0), 8, BUNDLE, "no-such-model") == []
+
+
+async def test_search_similarity_matches_brute_force_cosine(backend: Backend) -> None:
+    vectors = {f"item-{i}": _vector(i * 13 + 1) for i in range(6)}
+    for item_id, vec in vectors.items():
+        await backend.store.replace_item(_write_one(item_id, vec))
+    query = _vector(5)
+    results = await backend.store.search(query, 50, BUNDLE, MODEL)
+    assert len(results) == len(vectors)
+    for scored in results:
+        expected = cosine_similarity(query, vectors[scored.chunk.item_id])
+        assert scored.similarity == pytest.approx(expected, abs=1e-6)
+
+
+async def test_search_never_returns_out_of_scope_chunks(backend: Backend) -> None:
+    other = backend.other_workspace()
+    query = _axis(0)
+    await backend.store.replace_item(_write_one("in-scope", query))
+    # Each out-of-scope chunk has similarity 1.0 to the query.
+    await other.replace_item(_write_one("other-ws", query))
+    await backend.store.replace_item(_write_one("other-bundle", query, bundle="b-2"))
+    await backend.store.replace_item(_write_one("other-model", query, model="m-2"))
+    results = await backend.store.search(query, 50, BUNDLE, MODEL)
+    assert [s.chunk.item_id for s in results] == ["in-scope"]
+    assert [s.chunk.item_id for s in await other.search(query, 50, BUNDLE, MODEL)] == [
+        "other-ws"
+    ]
+
+
+async def test_search_errors_do_not_leak_vector_or_text(backend: Backend) -> None:
+    secret_text = "SECRET-CHUNK-TEXT-9271"
+    await backend.store.replace_item(_write_one("item-a", _axis(0), text=secret_text))
+    bad = (0.123456789,) * (DIMENSIONS - 1)
+    with pytest.raises(RecromancerError) as info:
+        await backend.store.search(bad, 8, BUNDLE, MODEL)
+    assert "0.123456" not in info.value.message
+    assert secret_text not in info.value.message

@@ -7,6 +7,7 @@ import math
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
+from typing import Any
 
 from recromancer.db.runner import Migration, StoreError
 from recromancer.domain.errors import ErrorCode, RecromancerError
@@ -14,6 +15,7 @@ from recromancer.domain.evidence import (
     DEFAULT_WORKSPACE_ID,
     Chunk,
     ItemWrite,
+    ScoredChunk,
     StoredChunk,
     StoredItem,
 )
@@ -141,6 +143,30 @@ class FakeEmbedder:
         return [self._vector(text) for text in texts]
 
 
+def validate_search_input(vector: Sequence[float], k: object, dimensions: int) -> None:
+    """Reject bad search input before touching any data (names fields, no values)."""
+    if type(k) is not int or not 1 <= k <= 50:
+        raise RecromancerError(
+            ErrorCode.VALIDATION_ERROR, "k must be an int from 1 to 50"
+        )
+    if len(vector) != dimensions:
+        raise RecromancerError(
+            ErrorCode.VALIDATION_ERROR, f"vector must have {dimensions} dimensions"
+        )
+    if not all(math.isfinite(v) for v in vector):
+        raise RecromancerError(ErrorCode.VALIDATION_ERROR, "vector must be finite")
+    if not math.sqrt(sum(v * v for v in vector)) > 0.0:
+        raise RecromancerError(ErrorCode.VALIDATION_ERROR, "vector must be non-zero")
+
+
+def cosine_similarity(u: Sequence[float], v: Sequence[float]) -> float:
+    """Brute-force cosine, clamped to [-1.0, 1.0]. Zero-norm gives 0.0."""
+    denom = math.sqrt(sum(a * a for a in u)) * math.sqrt(sum(b * b for b in v))
+    if denom == 0.0:
+        return 0.0
+    return max(-1.0, min(1.0, sum(a * b for a, b in zip(u, v, strict=True)) / denom))
+
+
 EvidenceSnapshot = tuple[
     tuple[tuple[str, str, str, StoredItem], ...],
     tuple[tuple[str, str, str, str, StoredChunk], ...],
@@ -155,14 +181,23 @@ class FakeEvidenceStore:
         dimensions: int = 384,
         fail_on_item_ids: frozenset[str] = frozenset(),
         workspace_id: str = DEFAULT_WORKSPACE_ID,
+        shared: dict[str, Any] | None = None,
     ) -> None:
         self._dimensions = dimensions
         self._fail_on_item_ids = fail_on_item_ids
         self._workspace_id = workspace_id
+        # `shared` (design Decision 7): fakes built with the same mapping use the
+        # same dict objects but still filter reads by their own workspace_id.
         # (workspace, bundle, item) -> StoredItem
-        self._items: dict[tuple[str, str, str], StoredItem] = {}
+        self._items: dict[tuple[str, str, str], StoredItem]
         # (workspace, bundle, item, chunk) -> StoredChunk
-        self._chunks: dict[tuple[str, str, str, str], StoredChunk] = {}
+        self._chunks: dict[tuple[str, str, str, str], StoredChunk]
+        if shared is None:
+            self._items = {}
+            self._chunks = {}
+        else:
+            self._items = shared.setdefault("items", {})
+            self._chunks = shared.setdefault("chunks", {})
 
     async def signatures(self, bundle_id: str) -> dict[str, str]:
         return {
@@ -205,7 +240,11 @@ class FakeEvidenceStore:
                 vector=embedded.vector,
                 embedding_model=embedded.model_id,
             )
-        self._items, self._chunks = new_items, new_chunks
+        # Update in place so fakes built with the same `shared` mapping stay linked.
+        self._items.clear()
+        self._items.update(new_items)
+        self._chunks.clear()
+        self._chunks.update(new_chunks)
 
     async def get_item(self, bundle_id: str, item_id: str) -> StoredItem | None:
         return self._items.get((self._workspace_id, bundle_id, item_id))
@@ -218,7 +257,55 @@ class FakeEvidenceStore:
         ]
         return tuple(sorted(found, key=lambda s: s.chunk.position))
 
+    async def search(
+        self,
+        vector: Sequence[float],
+        k: int,
+        bundle_id: str,
+        embedding_model: str,
+    ) -> list[ScoredChunk]:
+        validate_search_input(vector, k, self._dimensions)
+        scored: list[ScoredChunk] = []
+        for key, stored in self._chunks.items():
+            if key[:2] != (self._workspace_id, bundle_id):
+                continue
+            if stored.embedding_model != embedding_model:
+                continue
+            item = self._items[key[:3]].item
+            scored.append(
+                ScoredChunk(
+                    bundle_id=bundle_id,
+                    chunk=stored.chunk,
+                    embedding_model=stored.embedding_model,
+                    title=item.title,
+                    similarity=cosine_similarity(vector, stored.vector),
+                )
+            )
+        scored.sort(key=lambda s: (-s.similarity, s.chunk.chunk_id))
+        return scored[:k]
+
     def snapshot(self) -> EvidenceSnapshot:
         items = tuple((*key, value) for key, value in sorted(self._items.items()))
         chunks = tuple((*key, value) for key, value in sorted(self._chunks.items()))
         return (items, chunks)
+
+
+class FakeChatModel:
+    """Deterministic `ChatModel`. `script` is consumed in order; the last entry
+    repeats if `complete` is called more times than the script has entries."""
+
+    def __init__(self, script: Sequence[str], model_id: str = "fake-chat-v1") -> None:
+        if not script:
+            raise ValueError("script must have at least one entry")
+        self._script = tuple(script)
+        self._model_id = model_id
+        self.calls: list[tuple[str, str, int]] = []
+
+    @property
+    def model_id(self) -> str:
+        return self._model_id
+
+    async def complete(self, system: str, user: str, max_tokens: int) -> str:
+        index = min(len(self.calls), len(self._script) - 1)
+        self.calls.append((system, user, max_tokens))
+        return self._script[index]

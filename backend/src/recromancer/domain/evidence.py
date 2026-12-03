@@ -95,3 +95,14 @@ class StoredChunk:
     chunk: Chunk
     vector: tuple[float, ...]
     embedding_model: str
+
+
+@dataclass(frozen=True)
+class ScoredChunk:
+    """A chunk returned by similarity search, with its joined item title."""
+
+    bundle_id: str
+    chunk: Chunk
+    embedding_model: str
+    title: str
+    similarity: float  # in [-1.0, 1.0]

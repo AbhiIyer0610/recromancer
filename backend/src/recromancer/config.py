@@ -29,6 +29,18 @@ MIN_REDACTED_SECRET_LENGTH = 8
 DEFAULT_POSTGRES_PORT = 5432
 DEFAULT_EMBEDDING_MODEL_ID = "BAAI/bge-small-en-v1.5"
 MAX_EMBEDDING_MODEL_ID_LENGTH = 200
+DEFAULT_ANTHROPIC_MODEL_ID = "claude-sonnet-5-5"
+DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com"
+MIN_TIMEOUT_SECONDS = 1.0
+MAX_TIMEOUT_SECONDS = 120.0
+MIN_MAX_TOKENS = 64
+MAX_MAX_TOKENS = 4096
+MIN_RETRIEVAL_K = 1
+MAX_RETRIEVAL_K = 50
+
+_NON_BLANK_ERROR = "value must not be blank"
+_BOOL_INT_ERROR = "value must be an integer, not a boolean"
+_RANGE_ERROR = "value is out of range"
 
 _DATABASE_URL_SCHEMES = frozenset({"postgresql", "postgres"})
 _DATABASE_URL_ERROR = "database_url must be a postgresql URL with a host"
@@ -90,6 +102,13 @@ class Settings(BaseSettings):
     embedding_model_id: str = DEFAULT_EMBEDDING_MODEL_ID
     embedding_cache_dir: Path | None = None
     embedding_offline: bool = False
+    anthropic_model_id: str = DEFAULT_ANTHROPIC_MODEL_ID
+    anthropic_base_url: str = DEFAULT_ANTHROPIC_BASE_URL
+    anthropic_timeout_seconds: float = 30.0
+    anthropic_max_tokens: int = 1024
+    chat_bundle_id: str = "ledgerline"
+    retrieval_k: int = 8
+    similarity_floor: float = 0.0
 
     _SECRET_FIELDS: ClassVar[tuple[str, ...]] = (
         "database_url",
@@ -123,6 +142,54 @@ class Settings(BaseSettings):
             ch.isspace() for ch in value
         ):
             raise ValueError(_EMBEDDING_MODEL_ID_ERROR)
+        return value
+
+    @field_validator(
+        "anthropic_model_id",
+        "anthropic_base_url",
+        "chat_bundle_id",
+        mode="after",
+    )
+    @classmethod
+    def _check_non_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError(_NON_BLANK_ERROR)
+        return value
+
+    @field_validator("anthropic_max_tokens", "retrieval_k", mode="before")
+    @classmethod
+    def _reject_bool_int(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError(_BOOL_INT_ERROR)
+        return value
+
+    @field_validator("anthropic_max_tokens", mode="after")
+    @classmethod
+    def _check_max_tokens(cls, value: int) -> int:
+        if not MIN_MAX_TOKENS <= value <= MAX_MAX_TOKENS:
+            raise ValueError(_RANGE_ERROR)
+        return value
+
+    @field_validator("retrieval_k", mode="after")
+    @classmethod
+    def _check_retrieval_k(cls, value: int) -> int:
+        if not MIN_RETRIEVAL_K <= value <= MAX_RETRIEVAL_K:
+            raise ValueError(_RANGE_ERROR)
+        return value
+
+    @field_validator("anthropic_timeout_seconds", mode="after")
+    @classmethod
+    def _check_timeout(cls, value: float) -> float:
+        # Chained comparison is False for NaN, so non-finite values are rejected.
+        if not MIN_TIMEOUT_SECONDS <= value <= MAX_TIMEOUT_SECONDS:
+            raise ValueError(_RANGE_ERROR)
+        return value
+
+    @field_validator("similarity_floor", mode="after")
+    @classmethod
+    def _check_similarity_floor(cls, value: float) -> float:
+        if not -1.0 <= value <= 1.0:
+            raise ValueError(_RANGE_ERROR)
         return value
 
     @field_validator("embedding_cache_dir", mode="before")

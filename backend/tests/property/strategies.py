@@ -24,15 +24,21 @@ from tests.fakes import FAIL_MARKER
 from tests.property.invariants import to_crlf
 
 __all__ = [
+    "FabricationCase",
     "GeneratedBundle",
+    "OutsideCase",
+    "RewrapCase",
     "bundles",
     "chunk_params",
     "chunk_texts",
     "evidence_items",
+    "fabrication_cases",
     "fetch_from",
     "long_lf_texts",
     "migration_sets",
     "migration_sets_with_failures",
+    "outside_cases",
+    "rewrap_cases",
 ]
 
 # No "-" here, so no SQL comment (and hence no FAIL_MARKER) can be formed.
@@ -359,3 +365,124 @@ def bundles(draw: st.DrawFn) -> GeneratedBundle:
         bundle_id=bundle_id,
         subject_handle=handle,
     )
+
+
+# --- grounded-chat: verifier strategies ----------------------------------------------
+
+_WS_CHARS = " \t\r\n"
+_WORD_ALPHABET = string.ascii_letters + string.digits + ".,;:!?-_()"
+_INSIDE_ALPHABET = string.ascii_letters + _WS_CHARS  # Property 6: retrieved chunk texts
+_OUTSIDE_ALPHABET = string.digits + ".,;:!?-_()"  # Property 6: disjoint from the above
+_SENTINEL = "\u2603"
+
+
+def _ws_runs() -> st.SearchStrategy[str]:
+    return st.text(alphabet=_WS_CHARS, min_size=1, max_size=4)
+
+
+@dataclass(frozen=True)
+class FabricationCase:
+    """Property 5: a chunk text and a quote that is verbatim except for one sentinel."""
+
+    chunk_text: str
+    quote: str
+
+
+@dataclass(frozen=True)
+class OutsideCase:
+    """Property 6: a retrieved set and a quote that occurs in none of its chunks."""
+
+    retrieved: tuple[tuple[str, str], ...]  # (chunk_id, text)
+    quote: str
+    claim_chunk_id: str
+
+
+@dataclass(frozen=True)
+class RewrapCase:
+    """Property 7: a chunk text and a verbatim quote with whitespace runs replaced."""
+
+    chunk_text: str
+    quote: str
+
+
+@st.composite
+def fabrication_cases(draw: st.DrawFn) -> FabricationCase:
+    words = draw(
+        st.lists(
+            st.text(alphabet=_WORD_ALPHABET, min_size=1, max_size=8),
+            min_size=3,
+            max_size=12,
+        )
+    )
+    gaps = [draw(_ws_runs()) for _ in range(len(words) - 1)]
+    pieces = [words[0]]
+    for gap, word in zip(gaps, words[1:], strict=True):
+        pieces.extend((gap, word))
+    chunk_text = (
+        draw(_ws_runs() | st.just(""))
+        + "".join(pieces)
+        + draw(_ws_runs() | st.just(""))
+    )
+    normalised = " ".join(words)
+    if len(normalised) < 20:
+        normalised = normalised + " " + "x" * (20 - len(normalised))
+        chunk_text = (
+            chunk_text + " " + "x" * (len(normalised) - len(" ".join(words)) - 1)
+        )
+    start = draw(st.integers(0, len(normalised) - 20))
+    # Length 20 is drawn deliberately often (boundary).
+    length = draw(st.one_of(st.just(20), st.integers(20, len(normalised) - start)))
+    length = min(length, len(normalised) - start)
+    sub = normalised[start : start + length]
+    last = len(sub) - 1
+    insert = draw(st.booleans())
+    index = draw(st.one_of(st.just(0), st.just(last), st.integers(0, last)))
+    if insert:
+        quote = sub[:index] + _SENTINEL + sub[index:]
+    else:
+        quote = sub[:index] + _SENTINEL + sub[index + 1 :]
+    return FabricationCase(chunk_text=chunk_text, quote=quote)
+
+
+@st.composite
+def outside_cases(draw: st.DrawFn) -> OutsideCase:
+    count = draw(st.one_of(st.just(1), st.integers(1, 4)))
+    retrieved = tuple(
+        (f"c{n}", draw(st.text(alphabet=_INSIDE_ALPHABET, max_size=80)))
+        for n in range(count)
+    )
+    outside_text = draw(st.text(alphabet=_OUTSIDE_ALPHABET, min_size=20, max_size=60))
+    length = draw(st.one_of(st.just(20), st.integers(20, len(outside_text))))
+    start = draw(st.integers(0, len(outside_text) - length))
+    quote = outside_text[start : start + length]
+    retrieved_ids = [chunk_id for chunk_id, _ in retrieved]
+    # The outside chunk's id is either fresh or deliberately equal to a retrieved id.
+    outside_id = draw(st.sampled_from(["out", *retrieved_ids]))
+    claim_chunk_id = draw(st.sampled_from([outside_id, *retrieved_ids]))
+    return OutsideCase(retrieved=retrieved, quote=quote, claim_chunk_id=claim_chunk_id)
+
+
+@st.composite
+def rewrap_cases(draw: st.DrawFn) -> RewrapCase:
+    words = draw(
+        st.lists(
+            st.text(alphabet=string.ascii_letters, min_size=5, max_size=8),
+            min_size=4,
+            max_size=10,
+        )
+    )
+    gaps = [draw(_ws_runs()) for _ in range(len(words) - 1)]
+    chunk_text = words[0]
+    for gap, word in zip(gaps, words[1:], strict=True):
+        chunk_text += gap + word
+    first = draw(st.integers(0, len(words) - 4))
+    last = draw(
+        st.integers(first + 3, len(words) - 1)
+    )  # at least four words: >= 23 characters
+    quote = words[first]
+    for index in range(first, last):
+        original = gaps[index]
+        run = draw(_ws_runs().filter(original.__ne__))
+        quote += run + words[index + 1]
+    quote = draw(_ws_runs() | st.just("")) + quote + draw(_ws_runs() | st.just(""))
+    return RewrapCase(chunk_text=chunk_text, quote=quote)

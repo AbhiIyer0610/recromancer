@@ -15,7 +15,8 @@ from http import HTTPStatus
 from urllib.parse import quote
 
 from recromancer.domain.errors import ErrorCode
-from recromancer.domain.evidence import Chunk, EvidenceItem
+from recromancer.domain.evidence import Chunk, EvidenceItem, ScoredChunk, SourceLocator
+from recromancer.grounding.verifier import Claim, verify_claim
 from tests.fakes import EvidenceSnapshot, Snapshot
 
 
@@ -318,3 +319,37 @@ def snapshot_without_ingested_at(snapshot: EvidenceSnapshot) -> EvidenceSnapshot
         for ws, bundle, item_id, stored in items
     )
     return (blanked, chunks)
+
+
+# --- grounded-chat: verifier helpers -------------------------------------------------
+
+SENTINEL = "\u2603"
+VALID_STATEMENT = "The cache was removed."
+
+
+def scored_chunk(chunk_id: str, text: str) -> ScoredChunk:
+    """A retrieved chunk with the given id and text; other fields are fixed."""
+    chunk = Chunk(
+        chunk_id=chunk_id,
+        position=0,
+        item_id="item-" + chunk_id,
+        kind="doc",
+        author="ana",
+        timestamp=datetime(2024, 1, 1, tzinfo=UTC),
+        text=text,
+        locator=SourceLocator("item-" + chunk_id, 0, len(text), None, "docs/a.md"),
+    )
+    return ScoredChunk("bundle", chunk, "model", "Title", 0.5)
+
+
+def reference_normalise(text: str) -> str:
+    """Independent Normalised_Text: ``str.split()`` splits on ``str.isspace()``."""
+    return " ".join(text.split())
+
+
+def assert_verdict(
+    claim: Claim, retrieved: Sequence[ScoredChunk], expected: bool
+) -> None:
+    """Assert the verdict; the message names the expectation, never the texts."""
+    got = verify_claim(claim, retrieved)
+    assert got is expected, f"verdict {got} but expected {expected}"

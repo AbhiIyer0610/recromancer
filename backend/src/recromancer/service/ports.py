@@ -4,7 +4,7 @@ from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Protocol
 
-from recromancer.domain.evidence import ItemWrite, StoredChunk, StoredItem
+from recromancer.domain.evidence import ItemWrite, ScoredChunk, StoredChunk, StoredItem
 
 
 class ReadinessProbe(Protocol):
@@ -60,3 +60,28 @@ class EvidenceStore(Protocol):
     async def get_chunks(
         self, bundle_id: str, item_id: str
     ) -> tuple[StoredChunk, ...]: ...
+
+    async def search(
+        self,
+        vector: Sequence[float],
+        k: int,
+        bundle_id: str,
+        embedding_model: str,
+    ) -> list[ScoredChunk]:
+        """Nearest chunks by cosine similarity, same workspace, bundle and model.
+
+        Ordered by similarity descending then chunk_id ascending (code-point order).
+        Raises RecromancerError(VALIDATION_ERROR) for invalid k or vector before
+        touching any stored data (criterion 1.4). Empty list, no error, when nothing
+        matches.
+        """
+        ...
+
+
+class ChatModel(Protocol):
+    @property
+    def model_id(self) -> str: ...
+
+    async def complete(self, system: str, user: str, max_tokens: int) -> str:
+        """Return the raw model text, unmodified."""
+        ...

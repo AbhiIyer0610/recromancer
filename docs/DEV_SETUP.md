@@ -150,3 +150,76 @@ cd backend; python -c "import onnxruntime"
 
 This must exit 0. If it crashes with an access violation, rebuild `.venv` from a python.org CPython 3.11. The
 miniconda base ships an older C++ runtime.
+
+## Grounded chat
+
+Ask a question of the ingested Ledgerline record and get an answer in which every sentence cites a verified
+quote. When the record is silent, the answer is an abstention.
+
+### Environment variables
+
+Set these in your own `.env` (or the shell). `RECROMANCER_ANTHROPIC_API_KEY` is a secret: set it only in your
+own `.env`, never commit it and never echo it. Out-of-range or blank values fail at startup with an error that
+names the variable, not the value.
+
+| Variable | Default | Range |
+|---|---|---|
+| `RECROMANCER_ANTHROPIC_API_KEY` | unset | secret, `.env` only |
+| `RECROMANCER_ANTHROPIC_MODEL_ID` | `claude-sonnet-5-5` | non-empty |
+| `RECROMANCER_ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | URL |
+| `RECROMANCER_ANTHROPIC_TIMEOUT_SECONDS` | `30.0` | 1.0 to 120.0 |
+| `RECROMANCER_ANTHROPIC_MAX_TOKENS` | `1024` | 64 to 4096 |
+| `RECROMANCER_CHAT_BUNDLE_ID` | `ledgerline` | non-empty |
+| `RECROMANCER_RETRIEVAL_K` | `8` | 1 to 50 |
+| `RECROMANCER_SIMILARITY_FLOOR` | `0.0` (provisional) | -1.0 to 1.0 |
+
+The similarity floor default is provisional. The golden-question eval calibrates it later.
+
+### Prerequisite: real re-ingest
+
+Run from `backend/` with the venv active and the compose database running. This writes the `public` schema on
+purpose. The Ingest_Signature includes the embedding model id, so rows embedded earlier with the fake embedder
+are rewritten:
+
+```powershell
+python -m recromancer.db.migrate
+python -m recromancer.ingest_cli src\recromancer\ingest\fixtures\ledgerline
+```
+
+### Start the API
+
+From `backend/`:
+
+```powershell
+uvicorn recromancer.bootstrap:app_factory --factory --host 127.0.0.1 --port 8000
+```
+
+### Ask a question and read the evidence
+
+In a second PowerShell window:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/ask -ContentType 'application/json' -Body '{"question":"Why was the Redis cache removed?"}'
+Invoke-RestMethod -Uri http://127.0.0.1:8000/api/evidence/pr-0142-remove-redis-cache
+```
+
+Notes:
+
+- The first ask loads the embedding model. It is lazy, with no warm-up at startup, so the first request is slow.
+- Without a key, `/api/ask` returns 503 `DEPENDENCY_UNAVAILABLE` and makes no outbound request. `/healthz`
+  stays 200.
+
+### Anthropic API findings (checked against public docs, task 1.7)
+
+- Endpoint: `POST /v1/messages` at `https://api.anthropic.com`
+  ([API overview](https://platform.claude.com/docs/en/api/overview),
+  [Messages reference](https://platform.claude.com/docs/en/api/messages)).
+- Auth: `Authorization: Bearer <key>`. `x-api-key` is a legacy fallback.
+- Version header: `anthropic-version: 2026-10-21`
+  ([versioning](https://platform.claude.com/docs/en/api/versioning)).
+- Errors: 429 with `retry-after` in seconds, 529 overloaded
+  ([errors](https://platform.claude.com/docs/en/api/errors),
+  [rate limits](https://platform.claude.com/docs/en/api/rate-limits)). The adapter retries once, waiting at most
+  5 s.
+- Model id `claude-sonnet-5-5` is listed in the [models overview](https://platform.claude.com/docs/en/about-claude/models/overview)
+  as of this check.

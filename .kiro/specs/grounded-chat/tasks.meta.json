@@ -1,0 +1,144 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Add the Settings fields, `.env.example` lines and config tests": [
+      {
+        "executionId": "cf5d40dd-e78f-402d-b258-73a4db38f858",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796235030323
+      },
+      {
+        "executionId": "cf5d40dd-e78f-402d-b258-73a4db38f858",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796235157210
+      }
+    ],
+    "1.2 Add the ports, `ScoredChunk` and `FakeChatModel`": [
+      {
+        "executionId": "cf5d40dd-e78f-402d-b258-73a4db38f858",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796235157858
+      },
+      {
+        "executionId": "cf5d40dd-e78f-402d-b258-73a4db38f858",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796235289654
+      }
+    ],
+    "1.3 Implement `search` on both stores and extend the contract suite": [
+      {
+        "executionId": "cf5d40dd-e78f-402d-b258-73a4db38f858",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796235290133
+      },
+      {
+        "executionId": "cf5d40dd-e78f-402d-b258-73a4db38f858",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796235594090
+      }
+    ],
+    "1.4 Implement the Claim_Parser and Citation_Verifier with the headline properties": [
+      {
+        "executionId": "cf5d40dd-e78f-402d-b258-73a4db38f858",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796235594760
+      },
+      {
+        "executionId": "cf5d40dd-e78f-402d-b258-73a4db38f858",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796235619146
+      }
+    ],
+    "1.5 Implement prompting": [
+      {
+        "executionId": "cf5d40dd-e78f-402d-b258-73a4db38f858",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796235619422
+      },
+      {
+        "executionId": "cf5d40dd-e78f-402d-b258-73a4db38f858",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796236001566
+      }
+    ],
+    "1.6 Implement the AskService with the example tests": [
+      {
+        "executionId": "cf5d40dd-e78f-402d-b258-73a4db38f858",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796236002029
+      },
+      {
+        "executionId": "cf5d40dd-e78f-402d-b258-73a4db38f858",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796236399858
+      }
+    ],
+    "1.7 Implement the Anthropic adapter after verifying the provider facts": [
+      {
+        "executionId": "59e51fee-65d1-4562-901f-e6887c63a10e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796311675984
+      },
+      {
+        "executionId": "59e51fee-65d1-4562-901f-e6887c63a10e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796311840816
+      }
+    ],
+    "1.8 Implement the API routes `POST /api/ask` and `GET /api/evidence/{item_id}`": [
+      {
+        "executionId": "59e51fee-65d1-4562-901f-e6887c63a10e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796311841500
+      },
+      {
+        "executionId": "59e51fee-65d1-4562-901f-e6887c63a10e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796312058057
+      }
+    ],
+    "1.9 Wire the real adapters in `bootstrap.py`": [
+      {
+        "executionId": "59e51fee-65d1-4562-901f-e6887c63a10e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796312058752
+      },
+      {
+        "executionId": "59e51fee-65d1-4562-901f-e6887c63a10e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796312251496
+      }
+    ],
+    "1.10 Write the DEV_SETUP section": [
+      {
+        "executionId": "59e51fee-65d1-4562-901f-e6887c63a10e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796312252024
+      },
+      {
+        "executionId": "59e51fee-65d1-4562-901f-e6887c63a10e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796312271777
+      }
+    ],
+    "1.11 Group 1 gate and manual demo commands": [
+      {
+        "executionId": "59e51fee-65d1-4562-901f-e6887c63a10e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796312270579
+      },
+      {
+        "executionId": "59e51fee-65d1-4562-901f-e6887c63a10e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796312603251
+      }
+    ],
+    "1. Group 1: vertical slice, from settings to a working real ask": [
+      {
+        "executionId": "59e51fee-65d1-4562-901f-e6887c63a10e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796312603331
+      }
+    ]
+  }
+}
