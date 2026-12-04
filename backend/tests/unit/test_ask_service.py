@@ -399,7 +399,8 @@ async def test_one_info_record_with_exact_fields_for_each_outcome(
     records = log_records(log_stream)
     assert len(records) == 3
     for record in records:
-        assert set(record) - STANDARD_KEYS == LOG_FIELDS
+        extra = {"failure_kind"} if record["status"] == "error" else set()
+        assert set(record) - STANDARD_KEYS == LOG_FIELDS | extra
         assert record["level"] == "info"
         assert type(record["elapsed_ms"]) is int and record["elapsed_ms"] >= 0
     first, second, third = records
@@ -416,6 +417,8 @@ async def test_one_info_record_with_exact_fields_for_each_outcome(
         0,
     )
     assert (third["status"], third["retrieved"], third["claims"]) == ("error", 0, 0)
+    assert third["failure_kind"] == "store_failed"
+    assert "failure_kind" not in first and "failure_kind" not in second
     output = log_stream.getvalue()
     assert TEXT_A not in output and "hello" not in output
 

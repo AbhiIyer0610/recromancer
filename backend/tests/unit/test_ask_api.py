@@ -269,6 +269,32 @@ def test_dependency_failure_from_real_service_is_503() -> None:
     assert response.json()["code"] == "DEPENDENCY_UNAVAILABLE"
 
 
+def test_503_body_is_byte_identical_and_hides_failure_kind() -> None:
+    client, _ = make_client(["not json at all"])
+    response = post(client)
+    request_id = response.headers["x-request-id"]
+    expected = json.dumps(
+        {
+            "code": "DEPENDENCY_UNAVAILABLE",
+            "message": "invalid_json",
+            "request_id": request_id,
+        },
+        separators=(",", ":"),
+    ).encode()
+    assert response.status_code == 503
+    assert response.content == expected
+    assert b"failure_kind" not in response.content
+
+
+def test_503_body_for_error_with_failure_kind_equals_body_without() -> None:
+    bodies = []
+    for kind in (None, "timeout"):
+        error = RecromancerError(ErrorCode.DEPENDENCY_UNAVAILABLE, "TimeoutException")
+        error.failure_kind = kind
+        bodies.append(post(client_for(StubService(error=error))).content)
+    assert bodies[0] == bodies[1]
+
+
 # --- Risk 7 ----------------------------------------------------------------------
 
 

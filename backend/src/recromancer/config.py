@@ -108,7 +108,7 @@ class Settings(BaseSettings):
     anthropic_max_tokens: int = 1024
     chat_bundle_id: str = "ledgerline"
     retrieval_k: int = 8
-    similarity_floor: float = 0.0
+    similarity_floor: float = 0.60
 
     _SECRET_FIELDS: ClassVar[tuple[str, ...]] = (
         "database_url",

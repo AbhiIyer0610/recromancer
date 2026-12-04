@@ -139,6 +139,95 @@
         "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
         "timestamp": 1796312603331
       }
+    ],
+    "2.3 Create the golden questions file and its validation test": [
+      {
+        "executionId": "34b0e173-0902-47e2-8c15-65c511d2c429",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796319516056
+      },
+      {
+        "executionId": "34b0e173-0902-47e2-8c15-65c511d2c429",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796319692619
+      }
+    ],
+    "2.4 Write the eval script": [
+      {
+        "executionId": "34b0e173-0902-47e2-8c15-65c511d2c429",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796319692867
+      },
+      {
+        "executionId": "34b0e173-0902-47e2-8c15-65c511d2c429",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796319927318
+      }
+    ],
+    "3.1 Record the DEPENDENCY_UNAVAILABLE cause as a closed `failure_kind`": [
+      {
+        "executionId": "6e40e796-4dca-46d9-b799-702d65676a20",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796321724649
+      },
+      {
+        "executionId": "6e40e796-4dca-46d9-b799-702d65676a20",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796321757218
+      }
+    ],
+    "3.2 Add `--only ID` and `--repeat N` to the eval script": [
+      {
+        "executionId": "6e40e796-4dca-46d9-b799-702d65676a20",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796321764453
+      },
+      {
+        "executionId": "6e40e796-4dca-46d9-b799-702d65676a20",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796321770252
+      }
+    ],
+    "3.3 Add a seventh system-prompt rule on answering the asked subject": [
+      {
+        "executionId": "6e40e796-4dca-46d9-b799-702d65676a20",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796321771717
+      },
+      {
+        "executionId": "6e40e796-4dca-46d9-b799-702d65676a20",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796321781311
+      }
+    ],
+    "3.4 Set the similarity_floor default to 0.60": [
+      {
+        "executionId": "6e40e796-4dca-46d9-b799-702d65676a20",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796321782220
+      },
+      {
+        "executionId": "6e40e796-4dca-46d9-b799-702d65676a20",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796321795664
+      },
+      {
+        "executionId": "6e40e796-4dca-46d9-b799-702d65676a20",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796322131885
+      },
+      {
+        "executionId": "6e40e796-4dca-46d9-b799-702d65676a20",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796322226516
+      }
+    ],
+    "3. Live-eval follow-up (approved by the user after the live eval, 17 of 19 passed)": [
+      {
+        "executionId": "6e40e796-4dca-46d9-b799-702d65676a20",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796321795732
+      }
     ]
   }
 }

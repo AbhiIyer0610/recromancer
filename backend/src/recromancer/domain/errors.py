@@ -20,6 +20,10 @@ class RecromancerError(Exception):
 
     MAX_MESSAGE_LENGTH = 500
 
+    # Closed-set cause of a DEPENDENCY_UNAVAILABLE error for in-process callers
+    # and logs. Never serialized into an API body; never free text.
+    failure_kind: str | None = None
+
     def __init__(self, code: ErrorCode, message: str) -> None:
         if len(message) > self.MAX_MESSAGE_LENGTH:
             raise ValueError(

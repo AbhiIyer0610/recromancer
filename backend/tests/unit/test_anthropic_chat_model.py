@@ -291,3 +291,37 @@ async def test_key_never_in_error_or_repr() -> None:
     error = await _fail(h)
     assert SENTINEL not in str(error)
     assert SENTINEL not in repr(h.model._api_key)
+
+
+# --- failure_kind (task 3.1) ------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("responses", "kind"),
+    [
+        ([httpx.ReadTimeout("secret detail")], "timeout"),
+        ([httpx.ConnectTimeout("secret detail")], "timeout"),
+        ([httpx.ConnectError("secret detail")], "network"),
+        ([httpx.RemoteProtocolError("secret detail")], "network"),
+        ([_status(400)], "http_400"),
+        ([_status(401)], "http_401"),
+        ([_status(503), _status(503)], "http_503"),
+        ([_status(429), _status(400)], "http_400"),
+        ([_status(500), httpx.ConnectError("x")], "network"),
+        ([httpx.Response(200, content=b"not json")], "bad_response"),
+        ([httpx.Response(200, json=["x"])], "bad_response"),
+        ([httpx.Response(200, json={"content": "x"})], "bad_response"),
+        ([_ok("")], "bad_response"),
+    ],
+)
+async def test_failure_kind_per_cause(
+    responses: list[httpx.Response | Exception], kind: str
+) -> None:
+    error = await _fail(_Harness(responses))
+    assert error.failure_kind == kind
+    assert SENTINEL not in kind and "secret" not in kind
+
+
+async def test_blank_key_has_no_failure_kind() -> None:
+    error = await _fail(_Harness([_ok("never")], key=""))
+    assert error.failure_kind is None

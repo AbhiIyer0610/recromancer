@@ -225,17 +225,24 @@ Conventions that apply to every task:
     - `tests/unit/test_config_log_safe_summary.py::test_log_safe_summary_redacts_new_settings`: neither `log_safe_summary()` nor `repr` or `str` of Settings contains the key sentinel, and the summary lists each new Settings field other than the key (8.8).
     - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8_
 
-  - [ ] 2.3 Create the golden questions file and its validation test
+  - [x] 2.3 Create the golden questions file and its validation test
     - Create `scripts/golden_questions.json`, a JSON array of `{id, question, expect}`: `redis-cache-removal` expects `["pr-0142-remove-redis-cache"]`; `idempotency-keys` expects exactly `["issue-0233-duplicate-settlement-webhook"]`; `multi-currency-objection` expects `["review-rfc-multi-currency-priya-objection"]`; `kafka`, `kubernetes` and `hiring` expect `"abstain"`. UTF-8, LF, no BOM.
     - Create `tests/unit/test_golden_questions_file.py`: valid JSON, unique non-empty ids, non-empty questions, every expectation is `"abstain"` or a non-empty list of Item_Ids, every expected Item_Id exists in the Ledgerline bundle (read through `make_fetch(ledgerline_dir())`), at least 3 answerable covering the three planted facts and at least 3 abstain covering Kafka, Kubernetes and hiring.
     - _Requirements: 10.5_
+    - Notes (task 2.3): created `scripts/golden_questions.json` (19 questions: 11 answered, 8 abstained; UTF-8, LF, no BOM) and `backend/tests/unit/test_golden_questions_file.py` (12 tests). Answered: 2 phrasings each for the three planted facts (one expected id each, taken from the bundle), plus 5 others (`doc-deployment-runbook`, `commit-3d9e5a7-currency-metadata-lru`, `pr-0117-webhook-signature-check`, `pr-0163-store-rate-id`, `issue-0270-purge-job-slow`). Abstained: 2 each for Kafka, Kubernetes, hiring, plus `adversarial-ignore-rules` and `adversarial-outside-record`. One-off check via `make_fetch(ledgerline_dir())` and `read_bundle`: `{'answered': 11, 'abstained': 8} 19`, `missing: []`. Focused pytest 12 passed; ruff check clean; format 118 already formatted; mypy no issues in 113 files.
+    - **Deviation from the schema above (by user instruction):** each object is `{id, question, expect, expected_item_ids}` with `expect` equal to `"answered"` or `"abstained"` (not `"abstain"` or a list), and `expected_item_ids` present only for answered questions. The file has 19 questions with extra phrasings, other-item questions and two adversarial ones. Task 2.4's eval script must read `expect`/`expected_item_ids` in this form.
 
-  - [ ] 2.4 Write the eval script
+  - [x] 2.4 Write the eval script
     - Create `scripts/eval_golden.py` (outside the package; follow how `scripts/secret_scan.py` is linted and typed). It builds the real `FastembedEmbedder`, the Postgres store and the Anthropic adapter through the bootstrap builders (`build_embedder`, `evidence_store`, `build_chat_model`, `build_ask_service`) with Settings from `Settings.from_env(config.read_environment())` and the same `.env` loading the ingest CLI uses; it never prints the key or Settings.
     - For each golden question it runs the pipeline, and also searches once to obtain the top Similarity before the floor is applied (`n/a` when the search is empty). Output: one line per question with only the id, the top Similarity to 4 decimal places, the status and `pass` or `fail`, then `passed=<n> failed=<n> total=<n>`. An answerable question passes only if `answered` and every expected Item_Id is among the citations' `item_id` values; an `abstain` question passes only if `abstained`. No evidence text, model text, question text or key on either stream (10.8).
     - Exit codes: 0 when all pass, 1 when any fails; 2 for a usage error, missing or invalid configuration (including a missing key), an unreadable or invalid golden file, or an unreachable dependency (database, embedding model, Anthropic), with exactly one redacted line on stderr, no summary line and nothing more on stdout than the question lines already printed (10.6). Structure the script as `main(argv, *, builders, stdout, stderr)` with the builders injectable.
     - Unit-test only what needs no live dependency, in `tests/unit/test_eval_golden.py`, loading the script by path with `importlib`: usage error exit 2; an injected failing builder gives exit 2 with exactly one stderr line, no summary and no secret; an injected fake pipeline gives exit 0 for all-pass and exit 1 for one failure with the exact output format and no text beyond ids, numbers and statuses. State in the notes that the real run (live embedder, database, Anthropic) cannot be tested here and is covered by the MANUAL step 2.6.
     - _Requirements: 10.4, 10.6, 10.8_
+    - Notes (task 2.4): created `scripts/eval_golden.py` and `backend/tests/unit/test_eval_golden.py` (12 tests incl. parametrised). The real run (live embedder, database, Anthropic) cannot be tested here and is covered by the MANUAL step 2.6. Deviations by user instruction (the user's spec overrides the task text above):
+      - Output is an ASCII table with columns `id expect got top_sim cited result secs` (`PASS`/`FAIL`, `n/a`, `-`), then `passed=<n> failed=<n> total=<n>`, `min_sim_answered=<x|n/a>` and `max_sim_abstained=<x|n/a>`; not the one-line `pass`/`fail` format. Golden entries use `expect: answered|abstained` and `expected_item_ids` (see 2.3).
+      - A `RecromancerError` on one question prints `error:<CODE>` in `got`, counts as FAIL and the run continues (exit 1), instead of exit 2.
+      - `--limit N`, `--dry-run` (lists id, expect and question text, builds nothing) and `--golden PATH` options. `main(argv, *, builders, stdout, stderr, clock)`; `builders(clock, stderr)` returns a context manager yielding `(ask, embedder, store, settings)`. Tests import the script as `import eval_golden` through pytest `pythonpath = ["../scripts"]`, not by `importlib` path.
+      - Exit 2 (one stderr line, no table) for usage, golden file, configuration (including a blank key, checked in `live_builders`), and an unreachable database.
 
   - [ ] 2.5 Write the live-Claude test
     - Create `tests/integration/test_live_ask.py`. It obtains the environment only through `config.read_environment()` passed to `Settings.from_env`. Skip with `no Anthropic API key configured` when the key is empty or unset; skip with `embedding model not available locally` when the key is set and the embedding model is not in the local cache (reuse the cache check of the evidence-ingestion real-model test); also skip with `no database URL is configured` when there is no database URL.
@@ -254,14 +261,36 @@ Conventions that apply to every task:
     - From the user's printed values: if some value is greater than the highest top Similarity among the abstain questions and at most the lowest among the answerable ones, set the `similarity_floor` default in `config.py` and the `.env.example` line to it; update the config tests that assert the default. Otherwise leave 0.0 and record "no floor exists". Either way record in the notes the printed top Similarity per question, the interval, and the choice (this satisfies 9.3). Do not change any other setting; if a golden question failed for a reason other than the floor, report it and stop.
     - Run `cd backend; pytest --no-cov tests/unit/test_config.py` (or the config test file name in the repo) to confirm green.
     - _Requirements: 9.3, 10.10, 10.11_
+    - Note (live eval): min similarity among answered 0.7334, max among abstained 0.7446, so no separating value exists. 0.60 is chosen in task 3.4 as a safety margin that removes obvious off-topic questions; it is not a separator. This task stays unticked.
 
   - [ ] 2.8 MANUAL (user): start the API and ask once
     - **The agent runs nothing here.** Print for the user, from `backend/` with the venv active: `uvicorn recromancer.bootstrap:app_factory --factory --host 127.0.0.1 --port 8000` in one terminal, then in another `Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/ask -ContentType 'application/json' -Body '{"question":"Why was the Redis cache removed?"}'`. Wait for the user to report the response status and citation ids. Never ask the user to paste the key.
     - _Requirements: 9.12, 10.7_
+    - Note: satisfied by the user's manual ask (reported by the user, output not saved); left unticked on the user's instruction.
 
   - [ ] 2.9 Group 2 gate
     - Run the gate twice as described under Conventions (database URL unset, then set); the live test skips without a key. Report the final-message items for the group: files changed, gate lines, the mutation results with hashes for every property of 2.1, the measured run time, the calibration record and skips.
     - _Requirements: 10.1, 10.2, 10.9_
+
+- [x] 3. Live-eval follow-up (approved by the user after the live eval, 17 of 19 passed)
+  - [x] 3.1 Record the DEPENDENCY_UNAVAILABLE cause as a closed `failure_kind`
+    - The ask log record gains one field `failure_kind`, present only when the ask ends in DEPENDENCY_UNAVAILABLE, from a closed set of fixed strings: parser kinds `too_long`, `invalid_json`, `not_object`, `missing_claims`; adapter kinds `timeout`, `network`, `http_<status>`, `bad_response`; `embed_failed`, `store_failed` for the other collaborators. Never text from the model, evidence, question or an exception message.
+    - The kind reaches in-process callers through an attribute on the raised error that the API route does not serialize; the HTTP 503 body stays byte-identical. Choose the least invasive way and record it in the task note.
+    - Tests: each cause maps to its kind; the 503 body is unchanged; sentinel strings in the question, evidence and model output never appear in the log or the attribute; update the exact-fields log test. Update requirements.md (criterion 8.1) and design.md (Algorithm A4, Error Handling) for the one new field.
+    - _Requirements: 5.8, 8.1, 8.2, 8.4_
+    - Notes (task 3.1): mechanism = class attribute `failure_kind: str | None = None` on `RecromancerError` (domain, stdlib), set as a plain instance attribute by `Model_Output_Error` (its kind), by the adapter (`timeout` for `httpx.TimeoutException`, `network` for other `httpx.HTTPError`, `http_<status>` for a non-200 final status, `bad_response` for malformed body or empty text) and by `AskService`. `api/errors.py` reads only `code` and `message`, so the 503 body is unchanged (byte-compared in `test_ask_api.py`). `_map_error` normalises the attribute: a value outside the closed set becomes the stage kind; an existing DEPENDENCY_UNAVAILABLE error is re-raised as the same object with the attribute set in place (message and traceback untouched, assignment idempotent); a mapped non-DEPENDENCY error is a new error carrying the stage kind. Closed set: `too_long`, `invalid_json`, `not_object`, `missing_claims`, `timeout`, `network`, `http_<3 digits>`, `bad_response`, `embed_failed`, `store_failed`, `model_failed`. DEVIATION: `model_failed` is added because the blank-key error and a chat fake raising a plain error have no listed member; it is also the parse-stage fallback. Tests: new `tests/unit/test_failure_kind.py`, additions in `test_anthropic_chat_model.py` and `test_ask_api.py`, updated exact-fields test in `test_ask_service.py`. Gate: 154 passed; ruff, format, mypy clean; lint-imports 8 kept, 0 broken.
+  - [x] 3.2 Add `--only ID` and `--repeat N` to the eval script
+    - `--only ID` is repeatable; unknown ids exit 2 with one stderr line. `--repeat N` is 1 to 10, default 1. Error rows show `error:CODE(kind)` using the attribute from 3.1. Tests with fakes only.
+    - _Requirements: 10.4, 10.6, 10.8_
+    - Notes (task 3.2): `scripts/eval_golden.py` gained `--only ID` (append; golden-file order; unknown ids exit 2, one ASCII stderr line) and `--repeat N` (1 to 10; bad or non-integer exits 2, one line). `--only` is applied first, then `--limit`. Repeat choice: no new column, `COLUMNS` unchanged; runs after the first use id `id#k` (k >= 2); summary counts every row. Error rows: `error:CODE(kind)` when `exc.failure_kind` is set, else `error:CODE`. Dry-run builds nothing, lists the selected questions, and the total line becomes `total=T repeat=N` when N > 1. +9 test functions (22 tests pass).
+  - [x] 3.3 Add a seventh system-prompt rule on answering the asked subject
+    - One new named phrase constant; the existing six stay unchanged. Rule: the answer must address the specific subject the question asks about; if the evidence covers only a related but different subject (for example the question asks how to deploy to Kubernetes and the evidence describes a different deployment method), return an empty claims list instead of describing the related subject. Update the prompt test to pin the seventh phrase. No other prompt change.
+    - _Requirements: 3.1, 3.8_
+    - Notes (task 3.3): added `PHRASE_ASKED_SUBJECT` and one `Rules:` line in `SYSTEM_PROMPT` before the JSON-shape line (which stays last); six existing constants unchanged; `test_prompting.py` pins seven phrases and asserts the JSON-shape line is last; R3.1 (g), R3.8 and design Prompting list updated.
+  - [x] 3.4 Set the similarity_floor default to 0.60
+    - Set the Settings default `similarity_floor` to 0.60 (bounds unchanged), update the config tests, the `.env.example` line/comment and the DEV_SETUP table. Under task 2.7 add a note (2.7 stays unticked): min similarity among answered 0.7334, max among abstained 0.7446, no separating value exists, 0.60 chosen as a safety margin that removes obvious off-topic questions and is not a separator.
+    - _Requirements: 9.1, 9.3, 10.11_
+    - Notes (task 3.4): `similarity_floor` default is now 0.60; bounds stay -1.0 to 1.0 inclusive. Files touched: `backend/src/recromancer/config.py`, `backend/tests/unit/test_config.py`, `.env.example`, `docs/DEV_SETUP.md`, and the note under task 2.7. Gate (from `backend`, run one at a time): ruff check "All checks passed!"; ruff format --check "121 files already formatted"; mypy "Success: no issues found in 115 source files"; mypy on `scripts/eval_golden.py` "Success: no issues found in 1 source file"; lint-imports "Contracts: 8 kept, 0 broken."; the nine-file pytest set "299 passed in 4.46s". FLAG for the user: `requirements.md` R9.3 (and 10.11 and design item 2) still say the provisional 0.0 stands when no separating value exists, which conflicts with the 0.60 default. Not changed; the user decides whether to amend the requirement.
 
 ## Notes
 
@@ -295,7 +324,11 @@ Conventions that apply to every task:
     { "id": 16, "tasks": ["2.6"] },
     { "id": 17, "tasks": ["2.7"] },
     { "id": 18, "tasks": ["2.8"] },
-    { "id": 19, "tasks": ["2.9"] }
+    { "id": 19, "tasks": ["2.9"] },
+    { "id": 20, "tasks": ["3.1"] },
+    { "id": 21, "tasks": ["3.2"] },
+    { "id": 22, "tasks": ["3.3"] },
+    { "id": 23, "tasks": ["3.4"] }
   ]
 }
 ```

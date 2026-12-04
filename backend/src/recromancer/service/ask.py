@@ -7,6 +7,7 @@ question, evidence and model text never reach a logger.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -52,10 +53,49 @@ class AskResult:
     citations: tuple[Citation, ...]
 
 
+FAILURE_KINDS = frozenset(
+    {
+        "too_long",
+        "invalid_json",
+        "not_object",
+        "missing_claims",
+        "timeout",
+        "network",
+        "bad_response",
+        "embed_failed",
+        "store_failed",
+        "model_failed",
+    }
+)
+_HTTP_KIND = re.compile(r"http_[0-9]{3}")
+_STAGE_KIND = {
+    "embed": "embed_failed",
+    "search": "store_failed",
+    "model": "model_failed",
+    "parse": "model_failed",
+}
+
+
+def _known_kind(kind: object) -> str | None:
+    """Return ``kind`` only if it belongs to the closed set, else None."""
+    if isinstance(kind, str) and (kind in FAILURE_KINDS or _HTTP_KIND.fullmatch(kind)):
+        return kind
+    return None
+
+
 def _map_error(stage: str, exc: RecromancerError) -> RecromancerError:
+    """Map to DEPENDENCY_UNAVAILABLE and set a closed-set ``failure_kind``.
+
+    An existing DEPENDENCY_UNAVAILABLE error is re-raised as the same object with
+    its attribute normalised in place (message and traceback unchanged).
+    """
+    kind = _known_kind(exc.failure_kind) or _STAGE_KIND[stage]
     if exc.code is ErrorCode.DEPENDENCY_UNAVAILABLE:
+        exc.failure_kind = kind
         return exc
-    return RecromancerError(ErrorCode.DEPENDENCY_UNAVAILABLE, f"{stage} failed")
+    mapped = RecromancerError(ErrorCode.DEPENDENCY_UNAVAILABLE, f"{stage} failed")
+    mapped.failure_kind = _STAGE_KIND[stage]
+    return mapped
 
 
 async def _stage(stage: str, awaitable: Awaitable[_T]) -> _T:
@@ -131,6 +171,7 @@ class AskService:
         started = self._clock.monotonic()
         retrieved_count = claims_count = verified_count = 0
         status = "error"
+        failure_kind: str | None = None
         try:
             vectors = await _stage("embed", self._embedder.embed([question]))
             scored = await _stage(
@@ -165,14 +206,22 @@ class AskService:
             )
             status = "answered"
             return AskResult("answered", answer, citations)
-        except Exception:
+        except Exception as exc:
             status = "error"
+            if (
+                isinstance(exc, RecromancerError)
+                and exc.code is ErrorCode.DEPENDENCY_UNAVAILABLE
+            ):
+                failure_kind = _known_kind(exc.failure_kind)
             raise
         finally:
             elapsed_ms = max(
                 round((self._clock.monotonic() - started) * 1000),
                 0,
             )
+            fields: dict[str, object] = {}
+            if failure_kind is not None:
+                fields["failure_kind"] = failure_kind
             _log.info(
                 "ask_completed",
                 request_id=request_id,
@@ -183,4 +232,5 @@ class AskService:
                 status=status,
                 model_id=self._chat_model.model_id,
                 elapsed_ms=elapsed_ms,
+                **fields,
             )

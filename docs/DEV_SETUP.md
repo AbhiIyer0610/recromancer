@@ -171,9 +171,9 @@ names the variable, not the value.
 | `RECROMANCER_ANTHROPIC_MAX_TOKENS` | `1024` | 64 to 4096 |
 | `RECROMANCER_CHAT_BUNDLE_ID` | `ledgerline` | non-empty |
 | `RECROMANCER_RETRIEVAL_K` | `8` | 1 to 50 |
-| `RECROMANCER_SIMILARITY_FLOOR` | `0.0` (provisional) | -1.0 to 1.0 |
+| `RECROMANCER_SIMILARITY_FLOOR` | `0.60` | -1.0 to 1.0 |
 
-The similarity floor default is provisional. The golden-question eval calibrates it later.
+The 0.60 default is a safety margin chosen after the live eval (answered min 0.7334, abstained max 0.7446, no separating value), not a separator.
 
 ### Prerequisite: real re-ingest
 

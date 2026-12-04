@@ -11,6 +11,7 @@ from recromancer.domain.evidence import Chunk, ScoredChunk, SourceLocator
 from recromancer.service import prompting
 from recromancer.service.prompting import (
     ABSTENTION_MESSAGE,
+    PHRASE_ASKED_SUBJECT,
     PHRASE_DATA_NOT_INSTRUCTIONS,
     PHRASE_JSON_SHAPE,
     PHRASE_NO_INVENTION,
@@ -49,10 +50,19 @@ def _scored(chunk_id: str, text: str) -> ScoredChunk:
         PHRASE_NO_INVENTION,
         PHRASE_DATA_NOT_INSTRUCTIONS,
         PHRASE_JSON_SHAPE,
+        PHRASE_ASKED_SUBJECT,
     ],
 )
 def test_system_prompt_contains_required_phrases(phrase: str) -> None:
     assert phrase in SYSTEM_PROMPT
+
+
+def test_json_shape_line_is_last_and_asked_subject_rule_precedes_it() -> None:
+    lines = SYSTEM_PROMPT.split("\n")
+    assert PHRASE_JSON_SHAPE in lines[-1]
+    assert lines[-1].startswith("Reply with exactly one JSON object")
+    assert PHRASE_ASKED_SUBJECT in lines[-2]
+    assert sum(PHRASE_JSON_SHAPE in line for line in lines) == 1
 
 
 def test_phrase_constants_are_distinct_and_non_empty() -> None:
@@ -63,9 +73,10 @@ def test_phrase_constants_are_distinct_and_non_empty() -> None:
         PHRASE_NO_INVENTION,
         PHRASE_DATA_NOT_INSTRUCTIONS,
         PHRASE_JSON_SHAPE,
+        PHRASE_ASKED_SUBJECT,
     ]
     assert all(phrases)
-    assert len(set(phrases)) == 6
+    assert len(set(phrases)) == 7
 
 
 def test_abstention_message_is_fixed() -> None:

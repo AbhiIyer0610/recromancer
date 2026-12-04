@@ -51,20 +51,22 @@ def _retry_delay(header: str | None) -> float:
     return min(delay, _MAX_RETRY_DELAY)
 
 
-def _unavailable(message: str) -> RecromancerError:
-    return RecromancerError(ErrorCode.DEPENDENCY_UNAVAILABLE, message)
+def _unavailable(message: str, failure_kind: str | None = None) -> RecromancerError:
+    error = RecromancerError(ErrorCode.DEPENDENCY_UNAVAILABLE, message)
+    error.failure_kind = failure_kind
+    return error
 
 
 def _extract_text(response: httpx.Response) -> str:
     try:
         data: Any = response.json()
     except ValueError:
-        raise _unavailable("malformed response body") from None
+        raise _unavailable("malformed response body", "bad_response") from None
     if not isinstance(data, dict):
-        raise _unavailable("malformed response body")
+        raise _unavailable("malformed response body", "bad_response")
     content = data.get("content")
     if not isinstance(content, list):
-        raise _unavailable("malformed response content")
+        raise _unavailable("malformed response content", "bad_response")
     parts: list[str] = []
     for block in content:
         if isinstance(block, dict) and block.get("type") == "text":
@@ -73,7 +75,7 @@ def _extract_text(response: httpx.Response) -> str:
                 parts.append(text)
     joined = "".join(parts)
     if not joined.strip():
-        raise _unavailable("empty response text")
+        raise _unavailable("empty response text", "bad_response")
     return joined
 
 
@@ -136,7 +138,10 @@ class AnthropicChatModel:
                     elapsed_ms=self._elapsed_ms(started),
                     model_id=self._model_id,
                 )
-                raise _unavailable(f"{name} on attempt {attempt}") from None
+                kind = (
+                    "timeout" if isinstance(exc, httpx.TimeoutException) else "network"
+                )
+                raise _unavailable(f"{name} on attempt {attempt}", kind) from None
             code = response.status_code
             _log.info(
                 "chat_attempt",
@@ -148,11 +153,11 @@ class AnthropicChatModel:
             if code == 200:
                 return _extract_text(response)
             if attempt == 2:
-                raise _unavailable(f"status {code} after retry")
+                raise _unavailable(f"status {code} after retry", f"http_{code}")
             if code == 429 or code >= 500:
                 await self._sleep(_retry_delay(response.headers.get("retry-after")))
                 continue
-            raise _unavailable(f"status {code}")
+            raise _unavailable(f"status {code}", f"http_{code}")
         raise _unavailable("unreachable")  # pragma: no cover
 
     def _elapsed_ms(self, started: float) -> int:

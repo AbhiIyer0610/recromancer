@@ -274,7 +274,7 @@ def test_log_safe_summary_defaults() -> None:
         "anthropic_max_tokens": 1024,
         "chat_bundle_id": "ledgerline",
         "retrieval_k": 8,
-        "similarity_floor": 0.0,
+        "similarity_floor": 0.60,
     }
 
 
@@ -443,7 +443,7 @@ def test_chat_setting_defaults() -> None:
     assert s.anthropic_max_tokens == 1024
     assert s.chat_bundle_id == "ledgerline"
     assert s.retrieval_k == 8
-    assert s.similarity_floor == 0.0
+    assert s.similarity_floor == 0.60
 
 
 @pytest.mark.parametrize(

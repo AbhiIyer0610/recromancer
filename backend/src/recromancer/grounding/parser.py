@@ -26,6 +26,7 @@ class Model_Output_Error(RecromancerError):  # noqa: N801
     def __init__(self, kind: ParseFailure) -> None:
         super().__init__(ErrorCode.DEPENDENCY_UNAVAILABLE, kind)
         self.kind = kind
+        self.failure_kind = kind
 
 
 def parse_claims(raw: str) -> list[Claim]:
