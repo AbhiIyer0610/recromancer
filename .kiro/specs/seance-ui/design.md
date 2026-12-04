@@ -872,6 +872,116 @@ Scenery 1; Spotlight and Floaters 2; shell 3; Risers 4; nav 6 (inside the shell)
     question, any pending request), but an open source panel inside the answer card is closed, because
     the card is unmounted while a panel is shown.
 
+## Rollback and a few spooky touches (Requirement 9)
+
+### Rollback and the copy
+
+Rollback is the host ghost, "the ledger ghost". He is the narrator of the interface, never the
+subject of the record: the answer heading, the Hero line "Priya's ghost.", the
+Reconstruction_Label and the abstention sentence are untouched. All lines are generic ghost chatter
+about the work of fetching, not about Priya.
+
+| Where | Text |
+|---|---|
+| Hero intro (under the tagline) | Rollback will fetch Priya's ghost for you. |
+| Riser bubble | Rollback's on it! |
+| Loading_Lines (rotate every 2 s) | Rollback is dusting off the old commits... / Rollback is whispering to the pull requests... / Rollback is knocking three times on the issue tracker... / Rollback is blowing on the Ouija board... / Rollback is asking the review comments to speak up... |
+| Abstained_Card, second line (after the fixed sentence, not announced) | Rollback shrugs. Try another question, or pick a gravestone. |
+| Kafka epitaph | Kafka: Silence |
+
+How it works (title "How it works", four steps, plain language, no forbidden word):
+
+1. **Rollback gathers the notes.** Rollback, the ledger ghost, gathers every note, commit and review
+   Priya left behind and tears them into small scraps, so nothing hides in the long ones.
+2. **Your question wakes the pages.** The scraps that sound most like your question wake up and
+   rattle forward. Everything else keeps sleeping.
+3. **Only real quotes may speak.** The ghost may only speak with a quote taken word for word from
+   those pages. No quote, no words.
+4. **Fakes are banished.** Any line the ghost cannot back with a real quote is banished. If nothing
+   is left, the spirits stay silent.
+
+Accuracy: step 1 is ingest and chunking; step 2 is the nearest-chunk search; step 3 is the
+claims-with-exact-quotes contract; step 4 is the verifier dropping unverified claims and the
+abstention when no claim survives. A copy test fails if any of Claude, AI, LLM, model, embedding,
+embed, vector, JSON, chunk, token, API, parser, verifier, retrieval, database or prompt appears as
+a whole word, in any case, in the title, the steps or the Back button of the panel, and the same
+check runs on the rendered panel text.
+
+### The five touches
+
+Everything is decorative, `aria-hidden`, transform and opacity only, with no new dependency, request
+or storage. Colour literals for the two new SVGs are in `HalloweenArt.tsx` (Open Question 54); the
+CSS uses tokens and `color-mix()` only.
+
+| Touch | Where it lives | Behaviour |
+|---|---|---|
+| a) Raven | `Raven` in the kit file, placed on the end of the tree's right branch inside `.tree` (a `.rail` piece, so it hides below 1100 px) | `useAmbience` adds the class `turning` for 1600 ms (CSS `raven-turn`, a `scaleX` flip of the head and back) after a random 12 to 20 s |
+| b) Eyes | `Eyes` in the kit file; one `div.eyes.rail` in `.scenery`, at one of three dark gaps (19% 62%, 80% 54%, 8% 28%) | shown for 2600 ms (CSS `eyes-blink`: fade in, two blinks as `scaleY`, fade out) after a random 15 to 30 s; one pair at a time |
+| c) Wisps | `Wisps` in the Backdrop: fixed layer `.wisps` of `span.wisp` | on `pointermove`, at most one wisp per animation frame, at most 8 alive, each removed after 700 ms (CSS `wisp-fade`); none when the event target is inside `.ask`, a `button`, `a`, `input`, `label` or `.answer-card` |
+| d) Pop | `Floaters` | a `click` listener on the floaters layer finds the `.floater[data-floater]` that holds the clicked ghost body; the ghost is removed (its removal timer too), a `span.boo` "Boo!" is shown at the ghost's rectangle for 700 ms, and `onPop` is called (App plays the chime, which does nothing when sound is off) |
+| e) Mist | `Mist`, a sibling after the answer card in the result area | `div.mist`, a blurred band that drifts (CSS `mist-drift`, 16 s alternate) while the view is `answered` and motion is not reduced |
+
+Timing constants (`ambience.ts`): `RAVEN_MIN_MS` 12000, `RAVEN_MAX_MS` 20000, `TURN_MS` 1600,
+`EYES_MIN_MS` 15000, `EYES_MAX_MS` 30000, `BLINK_MS` 2600, `WISP_MAX` 8, `WISP_LIFE_MS` 700,
+`RETRY_MS` 1000. `delayBetween(random, min, max)` is an integer from `min` to `max` inclusive, with
+the random value clamped below 1. Intervals run from the end of one occurrence to the start of the
+next, and the first one starts after a random delay (Open Question 56).
+
+Only one of a), b), c) moves at a time. A small pure lock (`createMotionLock()`: `acquire(effect)`,
+`release(effect)`, `holder()`) is created once in the Backdrop and shared. The raven and the eyes
+acquire it for the length of their animation and retry every `RETRY_MS` when it is busy. Wisps
+acquire it when they spawn and keep it until the last wisp is gone; a wisp is not spawned while the
+raven or the eyes hold it. `acquire` is true when the lock is free or already held by the same
+effect; `release` does nothing for an effect that does not hold it.
+
+The floaters of Requirement 8 stay below the content (z-index 2 against 3), so they never cover a
+control. Because the content column is above them, a ghost can be popped only where it is visible and
+not covered by the column (Open Question 58). Bats do not pop. CSS: `.floater .g-body` takes
+`pointer-events: visiblePainted` and `cursor: pointer`; it is the only rule with a pointer-events
+value other than `none`, and a CSS test enforces that.
+
+Reduced motion (`usePrefersReducedMotion`): the raven is rendered still and never gets `turning`;
+`useAmbience` sets no timer; `Wisps`, `Mist` and `Floaters` render nothing; no eyes.
+
+### Tests for Requirement 9
+
+| Req | Test |
+|---|---|
+| 9.1 to 9.3 | `copy.test` (fixed strings still exact; Rollback appears in the intro, bubble, every loading line, How it works step 1 and the abstained aside; no line contains a word that gives Priya a feeling, opinion or quote); `Hero.test`, `OuijaLoading.test`, `AbstainedCard.test` |
+| 9.4, 9.5 | `copy.test` forbidden-word test over `howTitle`, `howSteps` and `back`; `HowItWorks.test` over the rendered text |
+| 9.6 | `EmptyState.test` (epitaphs, exact question texts) |
+| 9.7, 9.8 | `ambience.test` (lock, `delayBetween`); `Backdrop.test` with fake timers (raven turns after 12000 to 20000 ms for `random` 0 and 0.999999 and then again; eyes appear after 15000 to 30000 ms, one pair, then go; never both at once; retry while the lock is held); `Wisps.test` (cap 8, one per frame, 700 ms removal, none over the blocked targets, none while the raven or the eyes hold the lock, timers and listener cleared); `Mist.test`; `App` test that nothing was added inside `.answer-card`, `.ask` or `.nav` |
+| 9.9 | `Floaters.test` (click pops the ghost, shows "Boo!" for 700 ms, calls `onPop`; Enter and Space do nothing; bats do not pop); `App.sound` test (chime only when sound is on); `css.test` (one pointer exception) |
+| 9.10 | `Backdrop.test`, `Wisps.test`, `Floaters.test`, `Mist.test` and `App` test with a mocked `matchMedia`: raven present and never turning, nothing else rendered |
+| 9.11 | `css.test` (keyframes, flash rate), `hygiene.test`, build size |
+
+### Open Questions and Additions (Requirement 9)
+
+54. **The raven and the eyes are both added to `HalloweenArt.tsx`.** You asked for the raven there;
+    the eyes need colour literals too, and the rule is that decorative literals live in the kit
+    files. A hygiene test now fails if any other TypeScript file contains a hex colour.
+55. **Reduced motion keeps the raven, as static art,** and removes the other four. Your list said
+    "none under reduced motion except static art"; the raven is the only static piece.
+56. **Intervals run from the end of one occurrence to the start of the next,** and the first
+    occurrence comes after a random delay too, so nothing happens in the first 12 seconds.
+57. **The one-at-a-time rule is a lock, not luck.** Wisps are skipped while the raven or the eyes
+    move, and the raven and the eyes wait (retrying each second) while wisps are alive.
+58. **Ghosts are popped only where they are visible.** The ghost layer stays below the content so it
+    can never cover a control, which means a ghost that is over the content column cannot be
+    clicked. At 1280 px wide the open margins are about 100 px each; at 1920 px they are about 420
+    px. Raising the layer above the content would make every ghost clickable but would let a ghost
+    cover a button for a moment, which Requirement 8.17 forbids. To be checked by eye.
+59. **Bats do not pop;** they are not "floating ghosts".
+60. **The mist is a sibling after the answer card (and its source panel),** not inside the card.
+61. **The old loading line about reading Priya's comments is gone.** The lines are now generic
+    chatter by Rollback, as asked.
+62. **The abstained aside is not announced.** The live region keeps the fixed abstention sentence only.
+63. **The `Boo!` label is decoration** (`aria-hidden`, no pointer events) and is not announced.
+64. **Test timeout.** The App tests render a lot of SVG in jsdom and took 2 to 3 times longer when the
+    machine was busy, so `vite.config.ts` sets `testTimeout` to 20 s. The long-run tests also use bigger
+    time steps (the four-minute test steps one second at a time).
+65. **Built sizes (Task 30).** JavaScript 269.1 KB, CSS 20.6 KB, font files separate; both within budget.
+
 ## Requirement-to-design-to-test mapping
 
 Test files are named for the module under test. "App.test" means `src/App.test.tsx` with a mocked

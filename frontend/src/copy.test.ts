@@ -79,3 +79,92 @@ describe("copy in general", () => {
     expect(copy.caseParagraphs).toHaveLength(3);
   });
 });
+
+const FORBIDDEN_WORDS = [
+  "Claude",
+  "AI",
+  "LLM",
+  "model",
+  "embedding",
+  "embed",
+  "vector",
+  "JSON",
+  "chunk",
+  "token",
+  "API",
+  "parser",
+  "verifier",
+  "retrieval",
+  "database",
+  "prompt",
+];
+
+/** The forbidden words found in a text, as whole words in any case. */
+function forbiddenIn(text: string): string[] {
+  return FORBIDDEN_WORDS.filter((word) => new RegExp(`\\b${word}\\b`, "i").test(text));
+}
+
+describe("How it works uses no technical word (Requirement 9.5)", () => {
+  const panelStrings = [
+    copy.howTitle,
+    copy.navHow,
+    copy.back,
+    ...copy.howSteps.flatMap((step) => [step.title, step.body]),
+  ];
+
+  it("finds none in the title, the nav label, the Back button or any step", () => {
+    expect(panelStrings.length).toBe(11);
+    for (const text of panelStrings) {
+      expect(forbiddenIn(text), text).toEqual([]);
+    }
+  });
+
+  it("would catch each forbidden word, in any case, as a whole word (the check itself works)", () => {
+    for (const word of FORBIDDEN_WORDS) {
+      expect(forbiddenIn(`We use the ${word} here.`), word).toContain(word);
+      expect(forbiddenIn(`We use the ${word.toUpperCase()} here.`), word).toContain(word);
+      expect(forbiddenIn(`${word.toLowerCase()}.`), word).toContain(word);
+    }
+  });
+
+  it("does not flag longer words that merely contain a forbidden word", () => {
+    expect(forbiddenIn("said, tail, available, models, tokens, chunked, embedded, repair")).toEqual([]);
+  });
+});
+
+describe("Rollback, the host ghost (Requirements 9.1 to 9.3)", () => {
+  it("speaks in the hero intro, the speech bubble, every loading line, step one and the abstained aside", () => {
+    expect(copy.heroIntro).toBe("Rollback will fetch Priya's ghost for you.");
+    expect(copy.riserBubble).toContain("Rollback");
+    expect(copy.riserBubble.split(/\s+/).length).toBeLessThanOrEqual(5);
+    expect(copy.loadingLines).toHaveLength(5);
+    for (const line of copy.loadingLines) {
+      expect(line).toContain("Rollback");
+    }
+    expect(copy.howSteps[0]?.body).toContain("Rollback, the ledger ghost");
+    expect(copy.abstainedAside).toContain("Rollback");
+  });
+
+  it("is not Priya: the fixed Priya strings are untouched", () => {
+    expect(copy.answerHeading).toBe("Priya's ghost says:");
+    expect(copy.heroName).toBe("Priya's ghost.");
+    expect(copy.reconstructionLabel).toBe("A reconstruction from the record, never the person");
+    expect(copy.abstained).toBe("The spirits are silent. Nothing in the record answers that.");
+  });
+
+  it("gives Priya no feeling, opinion or quote in any funny line", () => {
+    const funny = [...copy.loadingLines, copy.riserBubble, copy.abstainedAside, copy.heroIntro, ...Object.values(copy.whispers)];
+    for (const line of funny) {
+      expect(line, line).not.toMatch(/Priya\W+(felt|feels|thinks|thought|said|says|loved|hated|wanted|wished|believed)/i);
+      expect(line, line).not.toMatch(/["\u201c]/);
+    }
+    for (const line of copy.loadingLines) {
+      expect(line).not.toMatch(/Priya/);
+    }
+  });
+
+  it("makes the Kafka gravestone say the spirits may stay silent", () => {
+    expect(copy.epitaphs[3]).toBe("Kafka: Silence");
+    expect(copy.epitaphs).toHaveLength(4);
+  });
+});

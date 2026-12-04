@@ -16,6 +16,7 @@ export function Hero() {
           <span>{copy.heroLine}</span> <em>{copy.heroName}</em>
         </h1>
         <p className="tagline">{copy.tagline}</p>
+        <p className="intro">{copy.heroIntro}</p>
         <p className="chip">{copy.reconstructionLabel}</p>
       </div>
     </section>

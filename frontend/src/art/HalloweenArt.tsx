@@ -116,3 +116,21 @@ export function OuijaBoard({ className = "" }: ArtProps) {
     </svg>
   );
 }
+
+/** A raven perched and facing left. The group `.raven-head` is the part that turns. Added for Requirement 9. */
+export function Raven({ className = "" }: ArtProps) {
+  return (
+    <svg className={`art ${className}`} viewBox="0 0 90 70" aria-hidden="true" focusable="false">
+      <path d="M68 42 L88 56 L72 54 L66 50 Z" fill="#0a0716"/><path d="M12 40 C18 26 36 20 54 26 C68 31 74 42 66 50 C54 58 30 58 18 50 C14 47 12 44 12 40 Z" fill="#0a0716"/><path d="M26 36 C36 30 52 32 60 42 C50 40 38 42 26 36 Z" fill="#2a1f4a"/><path d="M40 52 L40 64 M52 52 L52 64" fill="none" stroke="#3a2f55" strokeWidth="2.4" strokeLinecap="round"/><path d="M34 64 L46 64 M46 64 L58 64" fill="none" stroke="#3a2f55" strokeWidth="2.4" strokeLinecap="round"/><g className="raven-head"><path d="M20 38 C16 30 18 20 26 16 C34 14 38 22 36 30 C35 34 30 38 26 40 Z" fill="#0a0716"/><circle cx="24" cy="22" r="11" fill="#0a0716"/><path d="M14 22 L1 26 L14 28 Z" fill="#4a3f66"/><circle cx="20" cy="20" r="2.2" fill="#ffd54a"/><circle cx="19.4" cy="19.4" r="0.8" fill="#0a0716"/></g>
+    </svg>
+  );
+}
+
+/** A pair of glowing eyes, for a dark gap in the scenery. Added for Requirement 9. */
+export function Eyes({ className = "" }: ArtProps) {
+  return (
+    <svg className={`art ${className}`} viewBox="0 0 60 24" aria-hidden="true" focusable="false">
+      <ellipse cx="14" cy="12" rx="12" ry="9" fill="#ffd54a" opacity="0.18"/><ellipse cx="46" cy="12" rx="12" ry="9" fill="#ffd54a" opacity="0.18"/><ellipse cx="14" cy="12" rx="7" ry="4.6" fill="#ffd54a"/><ellipse cx="46" cy="12" rx="7" ry="4.6" fill="#ffd54a"/><ellipse cx="14" cy="12" rx="1.6" ry="4.2" fill="#0a0716"/><ellipse cx="46" cy="12" rx="1.6" ry="4.2" fill="#0a0716"/>
+    </svg>
+  );
+}

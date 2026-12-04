@@ -55,6 +55,9 @@ endpoints above.
 - **Hero**: The large ghost, the heading "Who you gonna call? Priya's ghost.", the tagline and the Reconstruction_Label chip, shown only in the Empty_State.
 - **Spotlight**: A soft light that follows the pointer.
 - **Display_Font**: The one bundled font used for headings, with a fallback stack.
+- **Rollback**: The host ghost ("Rollback, the ledger ghost"): the mascot and narrator. Not Priya.
+- **Wisp**: A small fading light in the trail behind the pointer.
+- **Mist**: The thin low band that drifts under the Answer_Card.
 
 ## Requirements
 
@@ -189,6 +192,24 @@ endpoints above.
 18. THE additions of this requirement SHALL make no network request beyond the two endpoints, SHALL NOT use storage or `console`, SHALL NOT flash more than 3 times per second, SHALL animate only `transform` and `opacity`, and SHALL build to less than 320 KB of JavaScript and less than 60 KB of CSS (font files excluded).
 19. THE decorative colours of the art kit and the Backdrop SHALL live as literals in the kit files, and every text, border and focus colour SHALL be a token in `tokens.css` whose pairs meet the limits of Requirement 6.2.
 
+### Requirement 9: Rollback and a few spooky touches
+
+**User Story:** As a team member, I want a friendly host ghost and a calm, slightly haunted page, so that the app is fun and a non-technical person understands how it works.
+
+#### Acceptance Criteria
+
+1. THE App SHALL present a host ghost called Rollback, "the ledger ghost", as the mascot and narrator, and Rollback SHALL NOT be Priya: the answer heading "Priya's ghost says:", the Hero line "Priya's ghost.", the Reconstruction_Label and the abstention sentence SHALL stay exactly as written in earlier requirements.
+2. THE App SHALL use the name Rollback in: a short intro line under the Hero tagline ("Rollback will fetch Priya's ghost for you."); the speech bubble of the rising ghost (at most five words); the Loading_Lines; the "How it works" Page; and a second line on the Abstained_Card, shown after the fixed abstention sentence.
+3. EVERY funny line SHALL be generic ghost chatter, and no line SHALL attribute a feeling, an opinion or a quote to Priya.
+4. THE "How it works" Page SHALL explain, in plain and spooky language for a non-technical reader, four steps that are accurate: the record (notes, commits, reviews) is gathered and cut into small scraps; the question wakes the scraps that sound most like it; the ghost may speak only with a quote taken word for word from them; any line it cannot back with a real quote is banished, and if nothing is left the spirits stay silent. Each step SHALL have a short title and one or two sentences.
+5. THE "How it works" Page SHALL NOT contain any of these words, as whole words in any letter case: Claude, AI, LLM, model, embedding, embed, vector, JSON, chunk, token, API, parser, verifier, retrieval, database, prompt.
+6. THE four Example_Questions SHALL keep their exact texts, and THE epitaph of the Kafka gravestone SHALL be "Kafka: Silence", to show that the spirits may stay silent.
+7. THE App SHALL show at most these five decorations beyond Requirement 8, all `aria-hidden`: (a) a raven perched on the dead tree that turns its head once every 12 to 20 seconds; (b) one pair of glowing eyes at a time that blink in a dark gap between Scenery items, appearing every 15 to 30 seconds; (c) a trail of at most 8 fading wisps behind the pointer, spawned at most once per animation frame, each removed after 700 ms, with none spawned while the pointer is over the question box, a button or the Answer_Card; (d) a floating ghost that pops when clicked, with a small "Boo!" label and, if sound is on, the chime; (e) a thin low mist band that drifts under the Answer_Card only while an answer is shown.
+8. THE App SHALL keep the page calm: never more than one of (a), (b) and (c) SHALL move at a time; nothing new SHALL be placed inside the Answer_Card, the question box or the Nav_Bar; and the contrast tests SHALL pass unchanged.
+9. THE decorations (a) to (e) SHALL ignore the pointer, except the ghost body of a floating ghost in (d), which takes clicks; the floating ghosts SHALL stay below the content, so that no ghost covers a control, SHALL NOT be focusable, and SHALL NOT respond to the keyboard. This narrows Requirement 8.17 for ghost bodies only.
+10. WHERE the user prefers reduced motion, THE raven SHALL be shown still and SHALL NOT turn, and THE eyes, the wisps, the floating ghosts and the mist SHALL NOT be shown.
+11. THE decorations SHALL animate only `transform` and `opacity`, SHALL NOT flash more than 3 times per second, SHALL make no network request, SHALL NOT use storage or `console`, SHALL add no npm dependency, and SHALL leave the built JavaScript under 320 KB.
+
 ## Traceability
 
 | Requirement | Verified by |
@@ -222,6 +243,13 @@ endpoints above.
 | 8.17 | Tests that every SVG sits inside an `aria-hidden` element and that decorative layers have no focusable child; CSS test for `pointer-events: none` |
 | 8.18 | Hygiene test; CSS tests (keyframe properties, flash rate, reduced-motion block); `npm run build` sizes |
 | 8.19 | Contrast test over the merged tokens; CSS test that `styles.css` has no colour literal |
+| 9.1-9.3 | Copy tests (fixed strings unchanged, Rollback in each place, no Priya feeling words); Hero, OuijaLoading and AbstainedCard tests |
+| 9.4, 9.5 | Copy test with the forbidden-word list over every How it works string; HowItWorks test over the rendered panel |
+| 9.6 | EmptyState test (exact question texts and the Kafka epitaph) |
+| 9.7, 9.8 | `ambience` tests (lock, timing); Backdrop, Wisps, Floaters and Mist tests under fake timers |
+| 9.9 | Floaters tests (click pops, chime only when sound is on, keyboard inert); CSS test for the one pointer exception |
+| 9.10 | Reduced-motion tests with a mocked `matchMedia` |
+| 9.11 | CSS tests (keyframes, flash rate); hygiene test; `npm run build` size |
 
 ## Risks and Open Questions
 

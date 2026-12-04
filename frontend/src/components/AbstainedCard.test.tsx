@@ -26,6 +26,20 @@ describe("AbstainedCard", () => {
   });
 });
 
+describe("Rollback's second line", () => {
+  it("follows the fixed sentence, which stays exactly as written, in its own paragraph", () => {
+    const { container } = render(<AbstainedCard onTryExample={vi.fn()} onAskAgain={vi.fn()} />);
+    const fixed = screen.getByText("The spirits are silent. Nothing in the record answers that.");
+    const aside = screen.getByText("Rollback shrugs. Try another question, or pick a gravestone.");
+    expect(fixed).toHaveClass("card-text");
+    expect(aside).toHaveClass("aside");
+    expect(fixed.textContent).toBe(copy.abstained);
+    expect((fixed.compareDocumentPosition(aside) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
+    expect(container.querySelectorAll("p")).toHaveLength(2);
+    expect(aside.textContent).not.toMatch(/Priya/);
+  });
+});
+
 describe("reaction ghosts", () => {
   it("shows a hidden shrugging (winking) ghost on the abstained card and keeps its content", () => {
     const { container } = render(<AbstainedCard onTryExample={vi.fn()} onAskAgain={vi.fn()} />);

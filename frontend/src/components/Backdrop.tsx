@@ -1,7 +1,10 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { createMotionLock } from "../ambience";
 import { usePrefersReducedMotion } from "../motion";
 import { useSpotlight } from "../spotlight";
+import { useAmbience } from "../useAmbience";
 import { Scenery } from "./Scenery";
+import { Wisps } from "./Wisps";
 
 interface Star {
   left: number;
@@ -28,11 +31,20 @@ function makeStars(count: number): Star[] {
 const STARS = makeStars(60);
 
 /**
- * The fixed stage behind the content: sky, stars, two fog layers, the spotlight and the scenery.
+ * The fixed stage behind the content: sky, stars, two fog layers, the spotlight and the scenery,
+ * with the raven and the glowing eyes.
  * Decoration only: hidden from assistive technology, no pointer events, nothing focusable.
  */
-export function Backdrop() {
+interface BackdropProps {
+  /** Injected in tests. Defaults to Math.random. */
+  random?: () => number;
+}
+
+export function Backdrop({ random = Math.random }: BackdropProps) {
   const reducedMotion = usePrefersReducedMotion();
+  // One lock for the whole page: only one of the raven, the eyes and the wisps moves at a time.
+  const [lock] = useState(createMotionLock);
+  const { turning, eyes } = useAmbience(!reducedMotion, lock, random);
   const spotlight = useRef<HTMLDivElement | null>(null);
   useSpotlight(spotlight, !reducedMotion);
   return (
@@ -55,7 +67,8 @@ export function Backdrop() {
       <div className="fog" />
       <div className="fog two" />
       <div className="spotlight" ref={spotlight} />
-      <Scenery />
+      <Scenery turning={turning} eyes={eyes} />
+      <Wisps lock={lock} />
     </div>
   );
 }

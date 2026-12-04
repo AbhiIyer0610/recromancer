@@ -16,6 +16,7 @@ const pageFiles = import.meta.glob<string>("../index.html", {
 const FILES: Record<string, string> = { ...sourceFiles, ...pageFiles };
 
 const CLIENT_PATH = "./api/client.ts";
+const KIT_ART_PATH = "./art/HalloweenArt.tsx";
 
 interface Rule {
   name: string;
@@ -40,6 +41,12 @@ const RULES: Rule[] = [
   { name: "secret-like assignment", pattern: /(?:api[_-]?key|secret|password|bearer)\s*[:=]/i },
   { name: "CSS import, font-face or url()", pattern: /@import|@font-face|\burl\(/, applies: (p) => p.endsWith(".css") },
   { name: "outline removed", pattern: /outline\s*:\s*(?:none|0)\b/, applies: (p) => p.endsWith(".css") },
+  {
+    // Decorative colours live in the art kit and the two stylesheets only (design.md, Open Question 54).
+    name: "hex colour outside the art kit",
+    pattern: /#[0-9a-fA-F]{6}\b/,
+    applies: (p) => /\.(ts|tsx)$/.test(p) && p !== KIT_ART_PATH,
+  },
 ];
 
 function violations(path: string, text: string): string[] {
@@ -146,6 +153,8 @@ describe("hygiene rules catch what they should", () => {
     ["CSS import, font-face or url()", "./x.css", "@font-face { font-family: a; }"],
     ["CSS import, font-face or url()", "./x.css", "a { background: url(a.png); }"],
     ["outline removed", "./x.css", "a:focus { outline: none; }"],
+    ["hex colour outside the art kit", "./components/X.tsx", '<path fill="#ff8a1f" />'],
+    ["hex colour outside the art kit", "./x.ts", "const colour = '#0d0b14';"],
     ["outline removed", "./x.css", "a:focus { outline: 0; }"],
   ];
 
@@ -170,6 +179,9 @@ describe("hygiene rules catch what they should", () => {
     ["./x.ts", "const text = copy.error;"],
     ["./x.html", '<script type="module" src="/src/main.tsx"></script>'],
     ["./api/client.ts", "const r = await globalThis.fetch(url, init);"],
+    ["./art/HalloweenArt.tsx", '<path fill="#ff8a1f" />'],
+    ["./theme/tokens.css", ":root { --pumpkin: #ff8a1f; }"],
+    ["./x.tsx", "<a href=\"#top\">top</a>"],
   ];
 
   it.each(good)("does not flag %s: %s", (path, text) => {

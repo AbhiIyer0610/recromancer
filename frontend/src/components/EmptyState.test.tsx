@@ -50,7 +50,7 @@ describe("EmptyState (the gravestones)", () => {
           (epitaph.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
       ).toBe(true);
     });
-    expect(copy.epitaphs).toEqual(["R.I.P. Redis", "Keys of Fate", "Currency Curse", "Ghost of Kafka"]);
+    expect(copy.epitaphs).toEqual(["R.I.P. Redis", "Keys of Fate", "Currency Curse", "Kafka: Silence"]);
   });
 
   it("calls onPickExample with the text of the activated stone", async () => {
@@ -109,6 +109,7 @@ describe("Hero", () => {
     expect(heading.querySelector("em")?.textContent).toBe("Priya's ghost.");
     expect(screen.getAllByRole("heading")).toHaveLength(1);
     expect(screen.getByText(copy.tagline)).toBeInTheDocument();
+    expect(screen.getByText("Rollback will fetch Priya's ghost for you.")).toHaveClass("intro");
     expect(container.querySelectorAll(".chip")).toHaveLength(1);
     expect(container.querySelector(".chip")?.textContent).toBe("A reconstruction from the record, never the person");
     const ghost = container.querySelector("svg");

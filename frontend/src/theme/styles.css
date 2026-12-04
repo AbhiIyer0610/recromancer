@@ -198,6 +198,12 @@ button:disabled {
   font-size: 21px;
 }
 
+.hero .intro {
+  margin: 8px 0 0;
+  color: var(--ink);
+  font-size: 18px;
+}
+
 .chip {
   display: inline-block;
   margin: 12px 0 0;
@@ -655,6 +661,16 @@ mark {
   font-size: 22px;
 }
 
+.reaction-body .card-text:has(+ .aside) {
+  margin-bottom: 6px;
+}
+
+.aside {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-style: italic;
+}
+
 .error-card {
   border-color: var(--blood);
 }
@@ -825,5 +841,189 @@ mark {
 
   .brand {
     font-size: 28px;
+  }
+}
+
+/* Quiet touches (Requirement 9): the raven, the eyes, the wisps, the "Boo!" label and the mist.
+   All of them ignore the pointer. The only exception is the body of a floating ghost, below. */
+.raven,
+.eyes,
+.wisps,
+.wisp,
+.boo,
+.mist {
+  pointer-events: none;
+}
+
+/* The raven sits on the end of the tree's right branch (the tree box is 230 px wide, 339 px tall). */
+.tree .raven {
+  position: absolute;
+  top: 19px;
+  left: 184px;
+  width: 52px;
+}
+
+.raven .raven-head {
+  transform-box: fill-box;
+  transform-origin: 80% 90%;
+}
+
+.raven .art.turning .raven-head {
+  animation: raven-turn 1.6s ease-in-out both;
+}
+
+.eyes {
+  width: 56px;
+  animation: eyes-blink 2.6s ease-in-out both;
+}
+
+@keyframes raven-turn {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+
+  20% {
+    transform: scaleX(-0.2);
+  }
+
+  35%,
+  70% {
+    transform: scaleX(-1);
+  }
+
+  85% {
+    transform: scaleX(0.2);
+  }
+}
+
+@keyframes eyes-blink {
+  0% {
+    opacity: 0;
+    transform: scaleY(1);
+  }
+
+  12% {
+    opacity: 1;
+  }
+
+  30% {
+    transform: scaleY(1);
+  }
+
+  36% {
+    transform: scaleY(0.1);
+  }
+
+  42% {
+    transform: scaleY(1);
+  }
+
+  62% {
+    transform: scaleY(1);
+  }
+
+  68% {
+    transform: scaleY(0.1);
+  }
+
+  74% {
+    transform: scaleY(1);
+  }
+
+  88% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: scaleY(1);
+  }
+}
+
+/* Wisps behind the pointer, and the mist under the answer */
+.wisps {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+}
+
+.wisp {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--lilac) 85%, transparent), transparent 70%);
+  border-radius: 50%;
+  animation: wisp-fade 0.7s ease-out both;
+}
+
+.mist {
+  position: relative;
+  height: 44px;
+  margin: 8px -40px 0;
+  background: radial-gradient(60% 100% at 50% 50%, color-mix(in srgb, var(--lilac) 22%, transparent), transparent 70%);
+  filter: blur(10px);
+  opacity: 0.7;
+  animation: mist-drift 16s ease-in-out infinite alternate;
+}
+
+@keyframes wisp-fade {
+  from {
+    opacity: 0.8;
+    transform: translateY(0) scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-16px) scale(0.4);
+  }
+}
+
+@keyframes mist-drift {
+  from {
+    transform: translateX(-4%);
+  }
+
+  to {
+    transform: translateX(4%);
+  }
+}
+
+/* The one place where the pointer is on: the body of a floating ghost (Requirement 9.9). The layer
+   itself stays pointer-transparent and sits below the content, so no ghost covers a control. */
+.floater .g-body {
+  pointer-events: visiblePainted;
+  cursor: pointer;
+}
+
+.boo {
+  z-index: 4;
+  padding: 2px 10px;
+  color: var(--ink-dark);
+  font-size: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+  background: var(--primary-top);
+  border-radius: 12px;
+  transform: translate(-50%, -120%);
+  animation: boo-pop 0.7s ease-out both;
+}
+
+@keyframes boo-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -90%) scale(0.4);
+  }
+
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -130%) scale(1.1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -190%) scale(1);
   }
 }

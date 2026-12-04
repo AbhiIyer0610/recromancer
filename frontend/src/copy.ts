@@ -10,6 +10,8 @@ export const copy = {
   // Hero, Empty_State only
   heroLine: "Who you gonna call?",
   heroName: "Priya's ghost.",
+  // Rollback is the host ghost (the mascot and narrator). He is not Priya.
+  heroIntro: "Rollback will fetch Priya's ghost for you.",
 
   questionLabel: "Your question",
   questionPlaceholder: "Whisper a question to the ghost...",
@@ -42,6 +44,8 @@ export const copy = {
   abstainedExample: "Try an example",
   // fixed
   abstainedAgain: "Ask again",
+  // A second line under the fixed sentence. It is not announced by the live region.
+  abstainedAside: "Rollback shrugs. Try another question, or pick a gravestone.",
   // fixed
   error: "Something went bump in the night. Try again?",
 
@@ -54,23 +58,22 @@ export const copy = {
   howTitle: "How it works",
   howSteps: [
     {
-      title: "The record is read and chopped up",
-      body: "Commits, pull requests, reviews, issues and docs are ingested once and cut into small chunks. Think of a very patient librarian with a paper shredder.",
+      title: "Rollback gathers the notes",
+      body: "Rollback, the ledger ghost, gathers every note, commit and review Priya left behind and tears them into small scraps, so nothing hides in the long ones.",
     },
     {
-      title: "Your question becomes numbers",
-      body: "Your question is turned into an embedding on this machine, and the chunks of the record that look most like it come knocking.",
+      title: "Your question wakes the pages",
+      body: "The scraps that sound most like your question wake up and rattle forward. Everything else keeps sleeping.",
     },
     {
-      title: "Claude has to show its work",
-      body: "Claude may only answer as a list of claims, each with a chunk id and an exact quote from that chunk. No quote, no claim.",
+      title: "Only real quotes may speak",
+      body: "The ghost may only speak with a quote taken word for word from those pages. No quote, no words.",
     },
     {
-      title: "The verifier throws things out",
-      body: "A strict little verifier checks every quote against the evidence and bins any claim whose quote is not there. If nothing survives, the ghost stays silent and says so.",
+      title: "Fakes are banished",
+      body: "Any line the ghost cannot back with a real quote is banished. If nothing is left, the spirits stay silent.",
     },
-  ],
-  caseTitle: "Case file",
+  ],  caseTitle: "Case file",
   caseParagraphs: [
     "Priya Raman is fictional, and so is the Ledgerline codebase she haunts. No real person, company or repository is behind either of them.",
     "The whole record is 31 items: 8 commits, 7 pull requests, 8 reviews, 4 issues and 4 docs.",
@@ -79,13 +82,12 @@ export const copy = {
 
   // Atmosphere (Requirement 7). Decoration text is aria-hidden where it is shown.
   loadingLines: [
-    "Rattling chains...",
-    "Reading Priya's PR comments in a spooky voice...",
-    "Consulting the git blame of the afterlife...",
-    "Blowing on the board...",
-    "Asking the dead to stop typing 'fixed it'...",
+    "Rollback is dusting off the old commits...",
+    "Rollback is whispering to the pull requests...",
+    "Rollback is knocking three times on the issue tracker...",
+    "Rollback is blowing on the Ouija board...",
+    "Rollback is asking the review comments to speak up...",
   ],
-
   whispers: {
     empty: "The dead are patient, but your deadline isn't. Pick a question below.",
     loading: "Keep very still. The spirits are being summoned.",
@@ -96,9 +98,10 @@ export const copy = {
   },
 
   // One epitaph per example question, in the same order as examples.ts.
-  epitaphs: ["R.I.P. Redis", "Keys of Fate", "Currency Curse", "Ghost of Kafka"],
+  epitaphs: ["R.I.P. Redis", "Keys of Fate", "Currency Curse", "Kafka: Silence"],
 
-  riserBubble: "Boo! Almost there...",
+  riserBubble: "Rollback's on it!",
+  boo: "Boo!",
 
   soundOff: "Sound off",
   soundOn: "Sound on",

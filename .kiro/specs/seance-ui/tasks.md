@@ -442,6 +442,69 @@ stay in the kit files; `styles.css` has no colour literal. Run Task 12 last.
   - Record the JavaScript and CSS sizes. JavaScript under 320 KB, CSS under 60 KB.
   - Expected: all three exit 0; both greps print nothing; the sizes are within budget.
 
+### Group 7: Rollback and a few spooky touches (Requirement 9)
+
+Same rules as above. No new npm dependency. Decorative colour literals only in `HalloweenArt.tsx` and
+`halloween.css`. Run Task 12 last.
+
+- [x] 26. Rollback and the copy
+  - Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 9.6
+  - `copy.ts`: Hero intro, riser bubble, five loading lines, How it works steps, abstained aside,
+    Kafka epitaph (strings in `design.md`). `Hero` shows the intro; `AbstainedCard` shows the aside
+    after the fixed sentence.
+  - Tests: forbidden-word test in `copy.test.ts` (and over the rendered panel in
+    `HowItWorks.test.tsx`), Rollback in every place, fixed strings unchanged, and the updated
+    `OuijaLoading`, `EmptyState`, `Hero` and `AbstainedCard` tests.
+  - Run the standard checks.
+  - Expected: all three exit 0.
+
+- [x] 27. Ambience: raven and eyes
+  - Notes: `Raven` and `Eyes` are both added to `HalloweenArt.tsx` (design Open Question 54). The
+    pure rules are in `src/ambience.ts` and the timing hook in `src/useAmbience.ts`.
+  - Requirements: 9.7 (a, b), 9.8, 9.10, 9.11
+  - `ambience.ts` (lock, `delayBetween`, constants), `Raven` and `Eyes` in `HalloweenArt.tsx`,
+    `useAmbience`, `Scenery` and `Backdrop` changes, CSS and keyframes.
+  - Tests: `ambience.test.ts`, `Backdrop.test.tsx` additions with fake timers and a mocked
+    `matchMedia`.
+  - Run the standard checks.
+  - Expected: all three exit 0.
+
+- [x] 28. Wisps and mist
+  - Notes: the App-level restraint test uses `fireEvent` under fake timers, because `user-event`
+    with fake timers hung the test.
+  - Requirements: 9.7 (c, e), 9.8, 9.10, 9.11
+  - `Wisps.tsx`, `Mist.tsx`, mounting in `Backdrop` and `App`, CSS.
+  - Tests: `Wisps.test.tsx`, `Mist.test.tsx`, App checks (nothing new inside the answer card, the
+    question box or the nav).
+  - Run the standard checks.
+  - Expected: all three exit 0.
+
+- [x] 29. Pop the floating ghosts
+  - Notes: ghosts pop on a click on the body path only (CSS `visiblePainted`), through one `click`
+    listener on the layer, so no `onClick` sits on a non-interactive element (jsx-a11y). The layer
+    stays below the content (design Open Question 58).
+  - Requirements: 9.7 (d), 9.9, 9.10, 9.11
+  - Click handling and the "Boo!" label in `Floaters`, `onPop` wired to the chime in `App`, CSS for
+    the one pointer exception.
+  - Tests: `Floaters.test.tsx` additions, `App.sound.test.tsx` addition, decor test still green.
+  - Run the standard checks.
+  - Expected: all three exit 0.
+
+- [x] 30. Update the CSS and hygiene tests, final checks and sizes
+  - Notes (2026-12-03): 611 tests in 35 files. Timings on a busy machine: lint 9.3 s, typecheck 2.8 s,
+    test 26.9 s (the same checks took 4.3, 2.1 and 9.8 s earlier in the session, so the Vitest
+    `testTimeout` is now 20 s). Built JavaScript 269.1 KB (275.57 kB), CSS 20.6 KB (21.08 kB), plus the two
+    font files. Source greps: 47 files, no hit for HTML injection, hosts, console, storage, key-like
+    strings, secret assignments, url(), @import, @font-face or a hex colour outside the art kit. In the
+    built JavaScript the only hosts are React's error-page base and XML namespace identifiers, and the six
+    console.error calls are inside React's own code (unchanged from Task 25).
+  - Requirements: 9.9, 9.10, 9.11
+  - `css.test.ts` (pointer-events exception, new classes pointer-transparent, keyframes, flash
+    rate), `hygiene.test.ts` (no hex colour outside the kit), reduced-motion test of all five. Run
+    the source greps and `npm run build` once; record sizes (JavaScript under 320 KB).
+  - Run the standard checks and time each.
+  - Expected: all three exit 0; greps print nothing.
+
 ### Final task (MANUAL)
 
 - [ ] 12. MANUAL: walk through the four examples against the live API

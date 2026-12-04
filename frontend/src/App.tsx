@@ -12,6 +12,7 @@ import { Floaters } from "./components/Floaters";
 import { Hero } from "./components/Hero";
 import { HowItWorks } from "./components/HowItWorks";
 import { LiveRegion } from "./components/LiveRegion";
+import { Mist } from "./components/Mist";
 import { NavBar, type Page } from "./components/NavBar";
 import { OuijaLoading } from "./components/OuijaLoading";
 import { QuestionBox } from "./components/QuestionBox";
@@ -157,10 +158,13 @@ export default function App({ api, sound: injectedSound }: AppProps) {
         return <OuijaLoading />;
       case "answered":
         return (
-          <AnswerCard
-            response={view.response}
-            loadEvidence={(itemId, signal) => api.getEvidence(itemId, signal)}
-          />
+          <>
+            <AnswerCard
+              response={view.response}
+              loadEvidence={(itemId, signal) => api.getEvidence(itemId, signal)}
+            />
+            <Mist />
+          </>
         );
       case "abstained":
         return (
@@ -190,7 +194,11 @@ export default function App({ api, sound: injectedSound }: AppProps) {
   return (
     <>
       <Backdrop />
-      <Floaters />
+      <Floaters
+        onPop={() => {
+          sound.play("chime");
+        }}
+      />
       <div className="shell">
         <NavBar page={page} onHome={goHome} onOpen={openPanel}>
           <SoundToggle

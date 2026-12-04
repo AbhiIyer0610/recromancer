@@ -16,18 +16,59 @@ describe("HowItWorks", () => {
     expect(copy.howSteps).toHaveLength(4);
   });
 
-  it("explains ingest and chunking, local embedding, JSON claims with exact quotes, and the verifier", () => {
+  it("explains the four steps in plain, spooky words", () => {
     render(<HowItWorks onBack={vi.fn()} />);
     const text = screen.getByRole("region", { name: "How it works" }).textContent ?? "";
-    expect(text).toMatch(/ingested.*chunks/i);
-    expect(text).toMatch(/embedding on this machine/i);
-    expect(text).toMatch(/JSON|list of claims/);
-    expect(text).toMatch(/exact quote/i);
-    expect(text).toMatch(/verifier/i);
-    expect(text).toMatch(/stays silent/i);
-    expect(text).toMatch(/Claude/);
+    expect(text).toMatch(/Rollback, the ledger ghost, gathers every note, commit and review Priya left behind/);
+    expect(text).toMatch(/small scraps/);
+    expect(text).toMatch(/sound most like your question wake up/);
+    expect(text).toMatch(/word for word/);
+    expect(text).toMatch(/real quote is banished/);
+    expect(text).toMatch(/spirits stay silent/);
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(titles).toEqual([
+      "Rollback gathers the notes",
+      "Your question wakes the pages",
+      "Only real quotes may speak",
+      "Fakes are banished",
+    ]);
   });
 
+  it("uses none of the technical words anywhere in the panel, Back button included", () => {
+    const { container } = render(<HowItWorks onBack={vi.fn()} />);
+    const text = container.textContent ?? "";
+    expect(text.length).toBeGreaterThan(300);
+    for (const word of [
+      "Claude",
+      "AI",
+      "LLM",
+      "model",
+      "embedding",
+      "embed",
+      "vector",
+      "JSON",
+      "chunk",
+      "token",
+      "API",
+      "parser",
+      "verifier",
+      "retrieval",
+      "database",
+      "prompt",
+    ]) {
+      expect(text, word).not.toMatch(new RegExp(`\\b${word}\\b`, "i"));
+    }
+  });
+
+  it("keeps every step to one or two short sentences", () => {
+    for (const step of copy.howSteps) {
+      const sentences = step.body.split(/(?<=[.!?])\s+/);
+      expect(sentences.length, step.title).toBeGreaterThanOrEqual(1);
+      expect(sentences.length, step.title).toBeLessThanOrEqual(3);
+      expect(step.title.split(/\s+/).length, step.title).toBeLessThanOrEqual(6);
+      expect(step.body.length, step.title).toBeLessThan(200);
+    }
+  });
   it("calls onBack from the Back to the seance button", async () => {
     const onBack = vi.fn();
     const user = userEvent.setup();

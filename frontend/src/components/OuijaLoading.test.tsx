@@ -52,7 +52,8 @@ describe("OuijaLoading: text and accessibility", () => {
     const { container } = render(<OuijaLoading />);
     const bubbles = container.querySelectorAll(".riser .bubble");
     expect(bubbles).toHaveLength(1);
-    expect(bubbles[0]?.textContent).toBe("Boo! Almost there...");
+    expect(bubbles[0]?.textContent).toBe("Rollback's on it!");
+    expect((bubbles[0]?.textContent ?? "").split(/\s+/).length).toBeLessThanOrEqual(5);
     expect(container.querySelector(".riser.two .bubble")).toBeNull();
   });
 
@@ -82,16 +83,19 @@ describe("OuijaLoading: joke rotation", () => {
     expect(joke(container)).toBe(copy.loadingLines[0]);
   });
 
-  it("has the five lines of the brief", () => {
+  it("has five lines, all by Rollback, none about Priya", () => {
     expect(copy.loadingLines).toEqual([
-      "Rattling chains...",
-      "Reading Priya's PR comments in a spooky voice...",
-      "Consulting the git blame of the afterlife...",
-      "Blowing on the board...",
-      "Asking the dead to stop typing 'fixed it'...",
+      "Rollback is dusting off the old commits...",
+      "Rollback is whispering to the pull requests...",
+      "Rollback is knocking three times on the issue tracker...",
+      "Rollback is blowing on the Ouija board...",
+      "Rollback is asking the review comments to speak up...",
     ]);
+    for (const line of copy.loadingLines) {
+      expect(line.startsWith("Rollback ")).toBe(true);
+      expect(line).not.toMatch(/Priya/);
+    }
   });
-
   it("keeps rotating the text under reduced motion (it is text, not motion)", () => {
     vi.stubGlobal(
       "matchMedia",

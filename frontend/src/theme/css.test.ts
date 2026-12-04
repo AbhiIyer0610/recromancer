@@ -226,3 +226,89 @@ describe("nothing remote", () => {
     }
   });
 });
+
+/** Every rule that sets pointer-events, as [selector, value]. */
+function pointerRules(css: string): [string, string][] {
+  const found: [string, string][] = [];
+  for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const declaration = /pointer-events\s*:\s*([a-zA-Z-]+)/.exec(match[2] ?? "");
+    if (declaration !== null) {
+      found.push([(match[1] ?? "").trim().replace(/\s+/g, " "), declaration[1] ?? ""]);
+    }
+  }
+  return found;
+}
+
+describe("the pointer (Requirement 9.9)", () => {
+  const rules = [...pointerRules(kit), ...pointerRules(styles)];
+
+  it("reads a sensible number of pointer-events rules", () => {
+    expect(rules.length).toBeGreaterThan(8);
+    expect(rules.some(([, value]) => value === "none")).toBe(true);
+  });
+
+  it("is off everywhere except on the body of a floating ghost", () => {
+    const on = rules.filter(([, value]) => value !== "none");
+    expect(on).toEqual([[".floater .g-body", "visiblePainted"]]);
+  });
+
+  it("is off on the raven, the eyes, the wisps, the Boo! label and the mist", () => {
+    for (const name of [".raven", ".eyes", ".wisps", ".wisp", ".boo", ".mist"]) {
+      const rule = rules.find(([selector, value]) => value === "none" && selector.split(/\s*,\s*/).includes(name));
+      expect(rule, `${name} has no pointer-events: none rule`).toBeDefined();
+    }
+  });
+
+  it("keeps the floaters layer pointer-transparent and below the content", () => {
+    expect(compactKit).toMatch(/\.floaters\{[^}]*z-index:2/);
+    expect(compactKit).toMatch(/\.floaters\{[^}]*pointer-events:none/);
+    expect(compactStyles).toMatch(/\.shell\{[^}]*z-index:3/);
+  });
+});
+
+describe("the quiet touches (Requirement 9)", () => {
+  const all = { ...keyframes(kit), ...keyframes(styles) };
+  const touchCycles = cycles(styles);
+
+  it("has a keyframes block for each, using only transform and opacity", () => {
+    for (const name of ["raven-turn", "eyes-blink", "wisp-fade", "boo-pop", "mist-drift"]) {
+      const body = all[name];
+      expect(body, `${name} is missing`).toBeDefined();
+      const properties = new Set(Array.from((body ?? "").matchAll(/([a-z-]+)\s*:/g), (match) => match[1] ?? ""));
+      for (const property of properties) {
+        expect(["transform", "opacity"], `${name} animates ${property}`).toContain(property);
+      }
+    }
+  });
+
+  it("times each one well above the three-per-second limit", () => {
+    const seconds = (name: string): number => {
+      const found = touchCycles.find((cycle) => cycle.text.startsWith(name));
+      expect(found, `${name} has no animation rule`).toBeDefined();
+      return found?.seconds ?? 0;
+    };
+    expect(seconds("raven-turn")).toBe(1.6);
+    expect(seconds("eyes-blink")).toBe(2.6);
+    expect(seconds("wisp-fade")).toBeCloseTo(0.7, 5);
+    expect(seconds("boo-pop")).toBeCloseTo(0.7, 5);
+    expect(seconds("mist-drift")).toBe(32);
+  });
+
+  it("blinks the eyes twice, with a scale and not a brightness change", () => {
+    const body = (all["eyes-blink"] ?? "").replace(/\s+/g, "");
+    expect(body.match(/scaleY\(0\.1\)/g)).toHaveLength(2);
+  });
+
+  it("turns the raven's head only while it has the turning class", () => {
+    expect(compactStyles).toContain(".raven.art.turning.raven-head{animation:raven-turn1.6sease-in-outboth;}");
+    expect(compactStyles).not.toMatch(/(?<!turning)\.raven-head\{[^}]*animation/);
+  });
+
+  it("hides the raven's perch below 1100 px with the tree, because it sits inside the tree", () => {
+    expect(compactStyles).toContain(".tree.raven{position:absolute;");
+  });
+
+  it("is removed or still under reduced motion by the kit rule that stops every animation", () => {
+    expect(compactKit).toContain("*,*::before,*::after{animation:none!important;transition:none!important}");
+  });
+});

@@ -8,7 +8,7 @@ export interface Rgb {
 
 const HEX_PATTERN = /^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/;
 
-/** Parse a six-digit hex colour such as #0d0b14. Throws for any other form. */
+/** Parse a six-digit hex colour (a hash and six hex digits, as in tokens.css). Throws for any other form. */
 export function hexToRgb(hex: string): Rgb {
   const match = HEX_PATTERN.exec(hex);
   if (match === null) {

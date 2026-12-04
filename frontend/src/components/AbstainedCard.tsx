@@ -6,7 +6,10 @@ interface AbstainedCardProps {
   onAskAgain: () => void;
 }
 
-/** Fixed copy only. Nothing from the API response is shown here. The winking ghost shrugs. */
+/**
+ * Fixed copy only. Nothing from the API response is shown here. The winking ghost shrugs, and Rollback
+ * adds one line after the fixed sentence.
+ */
 export function AbstainedCard({ onTryExample, onAskAgain }: AbstainedCardProps) {
   return (
     <section className="card abstained-card reaction-card">
@@ -15,6 +18,7 @@ export function AbstainedCard({ onTryExample, onAskAgain }: AbstainedCardProps) 
       </div>
       <div className="reaction-body">
         <p className="card-text">{copy.abstained}</p>
+        <p className="aside">{copy.abstainedAside}</p>
         <div className="card-actions">
           <button type="button" onClick={onTryExample}>
             {copy.abstainedExample}

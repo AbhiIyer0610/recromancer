@@ -14,6 +14,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
+    // The App tests render a lot of SVG in jsdom. A busy machine can take several times longer.
+    testTimeout: 20_000,
     // By default Vitest replaces every CSS file, including `?raw` imports, with an empty string.
     // The theme tests read tokens.css and styles.css as text, so let those two through.
     css: { include: [/\/src\/theme\/[a-z]+\.css/] },

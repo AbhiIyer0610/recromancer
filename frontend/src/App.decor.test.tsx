@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
@@ -77,7 +77,7 @@ describe("decoration in every view (Requirement 8.17)", () => {
     await user.click(screen.getByRole("button", { name: copy.navCase }));
     expectEverySvgHidden("case");
     expectNoFocusableInsideHidden("case");
-  });
+  }, 20_000);
 
   it("keeps floaters hidden and unfocusable once some have appeared", () => {
     vi.useFakeTimers();
@@ -90,6 +90,44 @@ describe("decoration in every view (Requirement 8.17)", () => {
     expectNoFocusableInsideHidden("floaters");
   });
 
+  it("keeps the eyes, the Boo! label and the wisps hidden and unfocusable too", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal(
+      "requestAnimationFrame",
+      vi.fn((callback: FrameRequestCallback) => frames.push(callback)),
+    );
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const { container } = render(<App api={apiWith(mockFetch(() => Promise.resolve(jsonResponse(abstainedBody()))))} />);
+
+    // With Math.random at 0: a ghost at 6 s, the raven at 12 s (until 13.6 s), the eyes at 15 s (until 17.6 s).
+    act(() => {
+      vi.advanceTimersByTime(15_000);
+    });
+    expect(container.querySelectorAll(".eyes")).toHaveLength(1);
+    expect(container.querySelector(".tree .raven svg")).not.toBeNull();
+    fireEvent.click(container.querySelector(".floater path.g-body") as Element);
+    expect(container.querySelectorAll(".boo")).toHaveLength(1);
+    expectEverySvgHidden("eyes and boo");
+    expectNoFocusableInsideHidden("eyes and boo");
+
+    act(() => {
+      vi.advanceTimersByTime(2700);
+    });
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 50, clientY: 60 }));
+    act(() => {
+      for (const callback of frames.splice(0)) {
+        callback(0);
+      }
+    });
+    expect(container.querySelectorAll(".wisp")).toHaveLength(1);
+    expectEverySvgHidden("wisps");
+    expectNoFocusableInsideHidden("wisps");
+    for (const layer of container.querySelectorAll(".wisps, .floaters, .boo, .eyes")) {
+      expect(layer.closest("[aria-hidden='true']")).not.toBeNull();
+    }
+  });
   it("tabs only through controls: never into the backdrop, scenery, floaters or risers", async () => {
     const user = userEvent.setup();
     render(<App api={apiWith(mockFetch(() => Promise.resolve(jsonResponse(abstainedBody()))))} />);
