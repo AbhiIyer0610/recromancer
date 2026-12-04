@@ -25,6 +25,7 @@ frontend/      React app (see seance-ui spec)
 docs/          SCOPE_AND_DESIGN.md, DEV_SETUP.md, KIRO_USAGE.md
 scripts/       secret_scan.py, check_submission_readiness.py, doctor.py
 .kiro/         specs, steering, hooks, agents, settings
+deploy/        production Docker Compose (compose.prod.yml), Caddy and web image (web/), .env.prod.example; no code imports
 ```
 
 ## Dependency rule

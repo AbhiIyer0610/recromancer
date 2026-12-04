@@ -333,3 +333,8 @@ A failed call (database stopped, model unreachable) shows one fixed message and 
   ran.
 - **No tools listed.** Run the check in step 2 and read the error.
 - **First `ask_priya` takes over a minute.** The embedding model was cold; run the ingest command once (step 1).
+
+## Bring your own ghost
+
+To export one author's commits from a local git repository and ask that author questions, see
+[BRING_YOUR_OWN_GHOST.md](BRING_YOUR_OWN_GHOST.md). The exporter is `scripts/git_to_bundle.py`.
