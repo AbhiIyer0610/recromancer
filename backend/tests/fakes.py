@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
@@ -14,11 +15,13 @@ from recromancer.domain.errors import ErrorCode, RecromancerError
 from recromancer.domain.evidence import (
     DEFAULT_WORKSPACE_ID,
     Chunk,
+    HybridResult,
     ItemWrite,
     ScoredChunk,
     StoredChunk,
     StoredItem,
 )
+from recromancer.grounding.fusion import fuse
 from tests.fakes_api import FakeClock as FakeClock
 
 # SQL prefix that makes FakeMigrationStore.apply fail (strategies import it).
@@ -167,6 +170,89 @@ def cosine_similarity(u: Sequence[float], v: Sequence[float]) -> float:
     return max(-1.0, min(1.0, sum(a * b for a, b in zip(u, v, strict=True)) / denom))
 
 
+def validate_search_hybrid_input(
+    vector: Sequence[float],
+    query_text: object,
+    k: object,
+    list_size: object,
+    trigram_threshold: object,
+    dimensions: int,
+) -> None:
+    """Design A2: reject bad hybrid-search input before touching any data.
+
+    Messages name the field, never a value.
+    """
+    if type(k) is not int or not 1 <= k <= 50:
+        raise RecromancerError(
+            ErrorCode.VALIDATION_ERROR, "k must be an int from 1 to 50"
+        )
+    if type(list_size) is not int or not 1 <= list_size <= 200:
+        raise RecromancerError(
+            ErrorCode.VALIDATION_ERROR, "list_size must be an int from 1 to 200"
+        )
+    if isinstance(trigram_threshold, bool) or not isinstance(
+        trigram_threshold, int | float
+    ):
+        raise RecromancerError(
+            ErrorCode.VALIDATION_ERROR, "trigram_threshold must be a number"
+        )
+    if not math.isfinite(trigram_threshold) or not 0.0 <= trigram_threshold <= 1.0:
+        raise RecromancerError(
+            ErrorCode.VALIDATION_ERROR,
+            "trigram_threshold must be finite and from 0.0 to 1.0",
+        )
+    validate_search_input(vector, k, dimensions)
+    if not isinstance(query_text, str) or query_text.strip() == "":
+        raise RecromancerError(
+            ErrorCode.VALIDATION_ERROR, "query_text must not be blank"
+        )
+
+
+_TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+def _tokenise(text: str) -> list[str]:
+    """Lower-case; split on runs of characters outside [a-z0-9]. No stemming, no
+    stopword removal (a stated difference from the Postgres `english` tsvector)."""
+    return _TOKEN_RE.findall(text.lower())
+
+
+def _fulltext_score(query_tokens: Sequence[str], chunk_tokens: Sequence[str]) -> float:
+    """Count of distinct query tokens present in chunk_tokens (each counted at most
+    once); 0.0 when none is present (the chunk is excluded from the list)."""
+    present = set(chunk_tokens)
+    return float(sum(1 for t in set(query_tokens) if t in present))
+
+
+def _trigrams(text: str) -> set[str]:
+    """Character 3-grams of f" {text.lower()} " (padding as pg_trgm pads words)."""
+    padded = f" {text.lower()} "
+    return {padded[i : i + 3] for i in range(len(padded) - 2)}
+
+
+def _word_similarity(query: str, text: str) -> float:
+    """Best contiguous word window of `text` against the query's trigram set:
+    |intersection| / |query trigrams| (query-relative, not Jaccard)."""
+    query_grams = _trigrams(query)
+    if not query_grams:
+        return 0.0
+    words = text.split()
+    best = 0.0
+    for start in range(len(words)):
+        for end in range(start + 1, len(words) + 1):
+            window_grams = _trigrams(" ".join(words[start:end]))
+            if not window_grams:
+                continue
+            best = max(best, len(query_grams & window_grams) / len(query_grams))
+    return best
+
+
+def _ranked_ids(scored: Sequence[tuple[float, str]], list_size: int) -> list[str]:
+    """Score descending, then chunk_id ascending (code-point order), cut to size."""
+    ordered = sorted(scored, key=lambda pair: (-pair[0], pair[1]))
+    return [chunk_id for _, chunk_id in ordered[:list_size]]
+
+
 EvidenceSnapshot = tuple[
     tuple[tuple[str, str, str, StoredItem], ...],
     tuple[tuple[str, str, str, str, StoredChunk], ...],
@@ -283,6 +369,101 @@ class FakeEvidenceStore:
             )
         scored.sort(key=lambda s: (-s.similarity, s.chunk.chunk_id))
         return scored[:k]
+
+    def hybrid_lists(
+        self,
+        vector: Sequence[float],
+        query_text: str,
+        bundle_id: str,
+        embedding_model: str,
+        list_size: int,
+        trigram_threshold: float,
+    ) -> tuple[list[str], list[str], list[str]]:
+        """The three ranked chunk-id lists (vector, full-text, trigram), each cut to
+        `list_size`. Inputs are assumed valid; `search_hybrid` validates first."""
+        query_tokens = _tokenise(query_text)
+        vector_scored: list[tuple[float, str]] = []
+        fulltext_scored: list[tuple[float, str]] = []
+        trigram_scored: list[tuple[float, str]] = []
+        for key, stored in self._chunks.items():
+            if key[:2] != (self._workspace_id, bundle_id):
+                continue
+            if stored.embedding_model != embedding_model:
+                continue
+            vector_scored.append(
+                (cosine_similarity(vector, stored.vector), stored.chunk.chunk_id)
+            )
+        for key, stored in self._chunks.items():
+            if key[:2] != (self._workspace_id, bundle_id):
+                continue
+            if stored.embedding_model != embedding_model:
+                continue
+            text_score = _fulltext_score(query_tokens, _tokenise(stored.chunk.text))
+            if text_score > 0.0:
+                fulltext_scored.append((text_score, stored.chunk.chunk_id))
+        for key, stored in self._chunks.items():
+            if key[:2] != (self._workspace_id, bundle_id):
+                continue
+            if stored.embedding_model != embedding_model:
+                continue
+            gram_score = _word_similarity(query_text, stored.chunk.text)
+            if gram_score >= trigram_threshold:
+                trigram_scored.append((gram_score, stored.chunk.chunk_id))
+        return (
+            _ranked_ids(vector_scored, list_size),
+            _ranked_ids(fulltext_scored, list_size),
+            _ranked_ids(trigram_scored, list_size),
+        )
+
+    async def search_hybrid(
+        self,
+        vector: Sequence[float],
+        query_text: str,
+        k: int,
+        bundle_id: str,
+        embedding_model: str,
+        list_size: int,
+        trigram_threshold: float,
+    ) -> HybridResult:
+        """Fuse vector, full-text and trigram ranking in memory (design A2, A4).
+
+        Same scope as `search`. Every returned chunk carries its own cosine
+        Similarity, Lexical_Only_Hits included. `best_vector_similarity` is the max
+        over the `list_size`-bounded vector list, or None.
+
+        Known differences from Postgres (only list order, never a lexical score,
+        reaches `fuse`, so contract tests use unambiguous inputs only):
+        - full-text: `[a-z0-9]+` tokens, no stemming, no stop words, no phrase,
+          OR or exclusion operators; the score is a count of distinct query tokens
+          present, not `ts_rank`;
+        - trigram: a Python transcription of `word_similarity` (best contiguous
+          word window), not byte-identical to the pg_trgm C code.
+        """
+        validate_search_hybrid_input(
+            vector, query_text, k, list_size, trigram_threshold, self._dimensions
+        )
+        vector_ids, fulltext_ids, trigram_ids = self.hybrid_lists(
+            vector, query_text, bundle_id, embedding_model, list_size, trigram_threshold
+        )
+        by_id: dict[str, ScoredChunk] = {}
+        similarities: dict[str, float] = {}
+        for key, stored in self._chunks.items():
+            if key[:2] != (self._workspace_id, bundle_id):
+                continue
+            if stored.embedding_model != embedding_model:
+                continue
+            chunk_id = stored.chunk.chunk_id
+            similarities[chunk_id] = cosine_similarity(vector, stored.vector)
+            by_id[chunk_id] = ScoredChunk(
+                bundle_id=bundle_id,
+                chunk=stored.chunk,
+                embedding_model=stored.embedding_model,
+                title=self._items[key[:3]].item.title,
+                similarity=cosine_similarity(vector, stored.vector),
+            )
+        fused_ids = fuse([vector_ids, fulltext_ids, trigram_ids], k)
+        best = max((similarities[c] for c in vector_ids), default=None)
+        return HybridResult(tuple(by_id[c] for c in fused_ids), best)
 
     def snapshot(self) -> EvidenceSnapshot:
         items = tuple((*key, value) for key, value in sorted(self._items.items()))

@@ -4,7 +4,13 @@ from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Protocol
 
-from recromancer.domain.evidence import ItemWrite, ScoredChunk, StoredChunk, StoredItem
+from recromancer.domain.evidence import (
+    HybridResult,
+    ItemWrite,
+    ScoredChunk,
+    StoredChunk,
+    StoredItem,
+)
 
 
 class ReadinessProbe(Protocol):
@@ -74,6 +80,28 @@ class EvidenceStore(Protocol):
         Raises RecromancerError(VALIDATION_ERROR) for invalid k or vector before
         touching any stored data (criterion 1.4). Empty list, no error, when nothing
         matches.
+        """
+        ...
+
+    async def search_hybrid(
+        self,
+        vector: Sequence[float],
+        query_text: str,
+        k: int,
+        bundle_id: str,
+        embedding_model: str,
+        list_size: int,
+        trigram_threshold: float,
+    ) -> HybridResult:
+        """Fuse vector, full-text and trigram ranking, same workspace/bundle/model
+        scope as `search`. Returns the first `k` chunks of the Fused_Order plus the
+        best vector Similarity over the whole (unfused) Vector_List.
+
+        Raises RecromancerError(VALIDATION_ERROR) for invalid k, list_size,
+        trigram_threshold, vector, or a query_text that is empty after stripping,
+        before touching any stored data (criterion 3.9). Empty result (no chunk in
+        any list), no error, when nothing matches; best_vector_similarity is then
+        None (criterion 3.10).
         """
         ...
 

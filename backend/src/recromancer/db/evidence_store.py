@@ -19,6 +19,7 @@ from recromancer.domain.evidence import (
     DEFAULT_WORKSPACE_ID,
     Chunk,
     EvidenceItem,
+    HybridResult,
     ItemKind,
     ItemWrite,
     ScoredChunk,
@@ -26,6 +27,7 @@ from recromancer.domain.evidence import (
     StoredChunk,
     StoredItem,
 )
+from recromancer.grounding.fusion import fuse
 
 __all__ = ["EMBEDDING_DIMENSIONS", "PostgresEvidenceStore"]
 
@@ -90,6 +92,114 @@ _SEARCH_SQL = (
     'ORDER BY c.embedding <=> %(vector)s::vector ASC, c.chunk_id COLLATE "C" ASC '
     "LIMIT %(k)s"
 )
+
+
+MAX_LIST_SIZE = 200
+
+# Each list CTE reads evidence_chunks directly (no shared scope CTE, which would be
+# materialised and hide the GIN indexes). `<%%` is psycopg's escape for `<%`.
+_SCOPE = (
+    "c.workspace_id = %(workspace_id)s AND c.bundle_id = %(bundle_id)s "
+    "AND c.embedding_model = %(embedding_model)s"
+)
+_SEARCH_HYBRID_SQL = f"""
+WITH vector_list AS (
+    SELECT c.chunk_id,
+           row_number() OVER (
+               ORDER BY c.embedding <=> %(vector)s::vector ASC,
+                        c.chunk_id COLLATE "C" ASC
+           ) AS rank
+    FROM evidence_chunks c
+    WHERE {_SCOPE}
+    ORDER BY c.embedding <=> %(vector)s::vector ASC, c.chunk_id COLLATE "C" ASC
+    LIMIT %(list_size)s
+),
+fulltext_list AS (
+    SELECT c.chunk_id,
+           row_number() OVER (
+               ORDER BY ts_rank(c.text_tsv,
+                                websearch_to_tsquery('english', %(query_text)s)) DESC,
+                        c.chunk_id COLLATE "C" ASC
+           ) AS rank
+    FROM evidence_chunks c
+    WHERE {_SCOPE}
+      AND c.text_tsv @@ websearch_to_tsquery('english', %(query_text)s)
+    ORDER BY ts_rank(c.text_tsv,
+                     websearch_to_tsquery('english', %(query_text)s)) DESC,
+             c.chunk_id COLLATE "C" ASC
+    LIMIT %(list_size)s
+),
+trigram_list AS (
+    SELECT c.chunk_id,
+           row_number() OVER (
+               ORDER BY word_similarity(%(query_text)s, c.text) DESC,
+                        c.chunk_id COLLATE "C" ASC
+           ) AS rank
+    FROM evidence_chunks c
+    WHERE {_SCOPE}
+      AND %(query_text)s <%% c.text
+    ORDER BY word_similarity(%(query_text)s, c.text) DESC,
+             c.chunk_id COLLATE "C" ASC
+    LIMIT %(list_size)s
+)
+SELECT c.chunk_id, c.position, c.start_offset, c.end_offset, c.text,
+       c.embedding_model, c.item_id,
+       i.kind, i.author, i.occurred_at, i.title, i.url, i.path,
+       1 - (c.embedding <=> %(vector)s::vector) AS similarity,
+       vector_list.rank AS vector_rank,
+       fulltext_list.rank AS fulltext_rank,
+       trigram_list.rank AS trigram_rank
+FROM evidence_chunks c
+JOIN evidence_items i
+  ON i.workspace_id = c.workspace_id AND i.bundle_id = c.bundle_id
+ AND i.item_id = c.item_id
+LEFT JOIN vector_list ON vector_list.chunk_id = c.chunk_id
+LEFT JOIN fulltext_list ON fulltext_list.chunk_id = c.chunk_id
+LEFT JOIN trigram_list ON trigram_list.chunk_id = c.chunk_id
+WHERE {_SCOPE}
+  AND (vector_list.rank IS NOT NULL OR fulltext_list.rank IS NOT NULL
+       OR trigram_list.rank IS NOT NULL)
+"""
+# set_config(..., true) is transaction-local. Never read the setting with
+# current_setting first: on a fresh connection it raises until pg_trgm has loaded.
+_SET_TRIGRAM_THRESHOLD_SQL = (
+    "SELECT set_config('pg_trgm.word_similarity_threshold', %(t)s, true)"
+)
+
+
+def _validate_search_hybrid(
+    vector: Sequence[float],
+    query_text: object,
+    k: object,
+    list_size: object,
+    trigram_threshold: object,
+) -> None:
+    """Design A2, before connecting; messages name the field, never the value."""
+    if type(k) is not int or not 1 <= k <= MAX_SEARCH_K:
+        raise RecromancerError(
+            ErrorCode.VALIDATION_ERROR, f"k must be an int from 1 to {MAX_SEARCH_K}"
+        )
+    if type(list_size) is not int or not 1 <= list_size <= MAX_LIST_SIZE:
+        raise RecromancerError(
+            ErrorCode.VALIDATION_ERROR,
+            f"list_size must be an int from 1 to {MAX_LIST_SIZE}",
+        )
+    if isinstance(trigram_threshold, bool) or not isinstance(
+        trigram_threshold, int | float
+    ):
+        raise RecromancerError(
+            ErrorCode.VALIDATION_ERROR, "trigram_threshold must be a number"
+        )
+    if not math.isfinite(trigram_threshold) or not 0.0 <= trigram_threshold <= 1.0:
+        raise RecromancerError(
+            ErrorCode.VALIDATION_ERROR,
+            "trigram_threshold must be finite and from 0.0 to 1.0",
+        )
+    _validate_search(vector, k)
+    if not isinstance(query_text, str) or query_text.strip() == "":
+        raise RecromancerError(
+            ErrorCode.VALIDATION_ERROR, "query_text must not be blank"
+        )
 
 
 def _validate_search(vector: Sequence[float], k: object) -> None:
@@ -335,3 +445,70 @@ class PostgresEvidenceStore:
             return scored
 
         return await self._run("search", work)
+
+    async def search_hybrid(
+        self,
+        vector: Sequence[float],
+        query_text: str,
+        k: int,
+        bundle_id: str,
+        embedding_model: str,
+        list_size: int,
+        trigram_threshold: float,
+    ) -> HybridResult:
+        _validate_search_hybrid(vector, query_text, k, list_size, trigram_threshold)
+        literal = _vector_literal(vector)
+        threshold = repr(float(trigram_threshold))
+
+        def work() -> HybridResult:
+            with self._pool.connection() as conn, conn.transaction():
+                conn.execute(_SET_TRIGRAM_THRESHOLD_SQL, {"t": threshold})
+                rows: list[Any] = conn.execute(
+                    _SEARCH_HYBRID_SQL,
+                    {
+                        "vector": literal,
+                        "workspace_id": self._workspace_id,
+                        "bundle_id": bundle_id,
+                        "embedding_model": embedding_model,
+                        "query_text": query_text,
+                        "list_size": list_size,
+                    },
+                ).fetchall()
+            by_id: dict[str, ScoredChunk] = {}
+            for row in rows:
+                kind: ItemKind = row[7]
+                chunk = Chunk(
+                    chunk_id=row[0],
+                    position=row[1],
+                    item_id=row[6],
+                    kind=kind,
+                    author=row[8],
+                    timestamp=row[9].astimezone(UTC),
+                    text=row[4],
+                    locator=SourceLocator(
+                        item_id=row[6],
+                        start_offset=row[2],
+                        end_offset=row[3],
+                        url=row[11],
+                        path=row[12],
+                    ),
+                )
+                by_id[row[0]] = ScoredChunk(
+                    bundle_id=bundle_id,
+                    chunk=chunk,
+                    embedding_model=row[5],
+                    title=row[10],
+                    similarity=max(-1.0, min(1.0, float(row[13]))),
+                )
+
+            def ids_by(rank_column: int) -> list[str]:
+                ranked = [r for r in rows if r[rank_column] is not None]
+                ranked.sort(key=lambda r: int(r[rank_column]))
+                return [r[0] for r in ranked]
+
+            vector_ids = ids_by(14)
+            fused = fuse([vector_ids, ids_by(15), ids_by(16)], k)
+            best = max((by_id[cid].similarity for cid in vector_ids), default=None)
+            return HybridResult(tuple(by_id[cid] for cid in fused), best)
+
+        return await self._run("search_hybrid", work)

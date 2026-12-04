@@ -275,6 +275,9 @@ def test_log_safe_summary_defaults() -> None:
         "chat_bundle_id": "ledgerline",
         "retrieval_k": 8,
         "similarity_floor": 0.60,
+        "retrieval_mode": "vector",
+        "retrieval_list_size": 20,
+        "trigram_threshold": 0.3,
     }
 
 
@@ -540,3 +543,86 @@ def test_log_safe_summary_keeps_key_redacted_with_chat_fields() -> None:
     assert summary["anthropic_api_key"] == "***"
     assert summary["retrieval_k"] == 5
     assert key not in repr(summary)
+
+
+# --- hybrid-retrieval settings ------------------------------------------------
+
+
+def test_retrieval_setting_defaults() -> None:
+    s = Settings.from_env({})
+    assert s.retrieval_mode == "vector"
+    assert s.retrieval_list_size == 20
+    assert s.trigram_threshold == 0.3
+    assert s.similarity_floor == 0.60
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "attr", "expected"),
+    [
+        ("RETRIEVAL_MODE", "vector", "retrieval_mode", "vector"),
+        ("RETRIEVAL_MODE", "hybrid", "retrieval_mode", "hybrid"),
+        ("RETRIEVAL_LIST_SIZE", "1", "retrieval_list_size", 1),
+        ("RETRIEVAL_LIST_SIZE", "200", "retrieval_list_size", 200),
+        ("TRIGRAM_THRESHOLD", "0.0", "trigram_threshold", 0.0),
+        ("TRIGRAM_THRESHOLD", "1.0", "trigram_threshold", 1.0),
+    ],
+)
+def test_retrieval_setting_boundaries_accepted(
+    name: str, value: str, attr: str, expected: object
+) -> None:
+    s = Settings.from_env({f"RECROMANCER_{name}": value})
+    assert getattr(s, attr) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("RETRIEVAL_MODE", "both"),
+        ("RETRIEVAL_MODE", "Hybrid "),
+        ("RETRIEVAL_LIST_SIZE", "0"),
+        ("RETRIEVAL_LIST_SIZE", "201"),
+        ("RETRIEVAL_LIST_SIZE", "true"),
+        ("RETRIEVAL_LIST_SIZE", "20.5"),
+        ("TRIGRAM_THRESHOLD", "-0.01"),
+        ("TRIGRAM_THRESHOLD", "1.01"),
+        ("TRIGRAM_THRESHOLD", "nan"),
+        ("TRIGRAM_THRESHOLD", "inf"),
+    ],
+)
+def test_retrieval_setting_out_of_range_rejected(name: str, value: str) -> None:
+    err = _error({f"RECROMANCER_{name}": value})
+    assert err.code is ErrorCode.CONFIG_INVALID
+    assert f"RECROMANCER_{name}" in err.message
+
+
+@pytest.mark.parametrize(
+    "name", ["RETRIEVAL_MODE", "RETRIEVAL_LIST_SIZE", "TRIGRAM_THRESHOLD"]
+)
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_retrieval_setting_blank_rejected_without_fallback(
+    name: str, blank: str
+) -> None:
+    err = _error({f"RECROMANCER_{name}": blank})
+    assert f"RECROMANCER_{name}" in err.message
+
+
+@pytest.mark.parametrize(
+    "name", ["RETRIEVAL_MODE", "RETRIEVAL_LIST_SIZE", "TRIGRAM_THRESHOLD"]
+)
+def test_retrieval_setting_error_hides_value(name: str) -> None:
+    err = _error({f"RECROMANCER_{name}": _SENTINEL})
+    assert f"RECROMANCER_{name}" in err.message
+    assert _SENTINEL not in err.message
+
+
+def test_log_safe_summary_lists_retrieval_settings() -> None:
+    summary = Settings.from_env(
+        {
+            "RECROMANCER_RETRIEVAL_MODE": "hybrid",
+            "RECROMANCER_RETRIEVAL_LIST_SIZE": "7",
+            "RECROMANCER_TRIGRAM_THRESHOLD": "0.5",
+        }
+    ).log_safe_summary()
+    assert summary["retrieval_mode"] == "hybrid"
+    assert summary["retrieval_list_size"] == 7
+    assert summary["trigram_threshold"] == 0.5

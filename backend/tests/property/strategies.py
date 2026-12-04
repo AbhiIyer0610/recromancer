@@ -486,3 +486,79 @@ def rewrap_cases(draw: st.DrawFn) -> RewrapCase:
         quote += run + words[index + 1]
     quote = draw(_ws_runs() | st.just("")) + quote + draw(_ws_runs() | st.just(""))
     return RewrapCase(chunk_text=chunk_text, quote=quote)
+
+
+# ---- Fuser strategies (hybrid-retrieval, Properties 8 to 12) ----
+
+FUSION_POOL: list[str] = [
+    "Z",
+    "a",
+    "_",
+    "\u00e9",
+    "A",
+    "z",
+    "B",
+    "b",
+    "0",
+    "9",
+    "~",
+    "\u00c9",
+    *[f"c{i:02d}" for i in range(28)],
+]  # 40 ids; code-point order differs from natural and locale order
+
+_pool_list = st.lists(st.sampled_from(FUSION_POOL), unique=True, max_size=30)
+_distinct_pair = st.lists(
+    st.sampled_from(FUSION_POOL), min_size=2, max_size=2, unique=True
+)
+
+
+def fusion_lists() -> st.SearchStrategy[list[list[str]]]:
+    """Three ranked lists of 0 to 30 distinct ids drawn from one shared pool of 40."""
+    return st.lists(_pool_list, min_size=3, max_size=3)
+
+
+@st.composite
+def tied_fusion_lists(draw: st.DrawFn) -> list[list[str]]:
+    """Three lists that always contain an exact fused-score tie.
+
+    Two distinct ids p and q are removed from every list, then p is put at rank 1 of
+    the first list and q at rank 1 of the second. Both score exactly 1/61.
+    """
+    base = draw(fusion_lists())
+    p, q = draw(_distinct_pair)
+    cleaned = [[x for x in ranked if x not in (p, q)] for ranked in base]
+    cleaned[0] = [p, *cleaned[0]]
+    cleaned[1] = [q, *cleaned[1]]
+    return cleaned
+
+
+@dataclass(frozen=True)
+class TwoOfThreeCase:
+    lists: list[list[str]]
+    rank: int
+    x_id: str
+    y_id: str
+
+
+@st.composite
+def two_of_three_cases(draw: st.DrawFn) -> TwoOfThreeCase:
+    """Lists built so X is at rank r in exactly two lists and Y at rank r in the third.
+
+    Filler ids are unique across all lists, so neither X nor Y appears anywhere else.
+    """
+    rank = draw(st.integers(min_value=1, max_value=30))
+    # X always has the code-point-larger id, so a tie in score would put Y first.
+    y_id, x_id = sorted(draw(_distinct_pair))
+    x_lists = draw(st.sampled_from([(0, 1), (0, 2), (1, 2)]))
+    y_list = ({0, 1, 2} - set(x_lists)).pop()
+    counter = 0
+    lists: list[list[str]] = []
+    for index in range(3):
+        prefix = [f"fill{counter + n:03d}" for n in range(rank - 1)]
+        counter += rank - 1
+        if index in x_lists:
+            lists.append([*prefix, x_id])
+        else:
+            assert index == y_list
+            lists.append([*prefix, y_id])
+    return TwoOfThreeCase(lists=lists, rank=rank, x_id=x_id, y_id=y_id)

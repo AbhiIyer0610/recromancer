@@ -11,6 +11,7 @@ import json
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
+from fractions import Fraction
 from http import HTTPStatus
 from urllib.parse import quote
 
@@ -353,3 +354,24 @@ def assert_verdict(
     """Assert the verdict; the message names the expectation, never the texts."""
     got = verify_claim(claim, retrieved)
     assert got is expected, f"verdict {got} but expected {expected}"
+
+
+def rrf_oracle(lists: Sequence[Sequence[str]], k: int, rrf_k: int = 60) -> list[str]:
+    """Independent RRF oracle, written from the glossary prose (no Fuser import).
+
+    Exact fractions; score descending, then id ascending in code-point order.
+    """
+    totals = rrf_scores(lists, rrf_k)
+    pairs = sorted(totals.items(), key=lambda pair: (-pair[1], pair[0]))
+    return [chunk_id for chunk_id, _ in pairs][:k]
+
+
+def rrf_scores(lists: Sequence[Sequence[str]], rrf_k: int = 60) -> dict[str, Fraction]:
+    """Exact fused score per id: sum of 1 / (rrf_k + rank), rank one-based."""
+    totals: dict[str, Fraction] = {}
+    for ranked in lists:
+        for position, chunk_id in enumerate(ranked):
+            totals[chunk_id] = totals.get(chunk_id, Fraction(0)) + Fraction(
+                1, rrf_k + position + 1
+            )
+    return totals

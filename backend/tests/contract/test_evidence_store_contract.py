@@ -427,3 +427,174 @@ async def test_search_errors_do_not_leak_vector_or_text(backend: Backend) -> Non
         await backend.store.search(bad, 8, BUNDLE, MODEL)
     assert "0.123456" not in info.value.message
     assert secret_text not in info.value.message
+
+
+# --- search_hybrid (hybrid-retrieval task 1.4) ---------------------------------------
+# These cases run on the fake and, with a database URL, on Postgres.
+# Only unambiguous lexical inputs are used: the query word is either present verbatim
+# or wholly absent, and no assertion compares a lexical score across stores (3.8).
+
+QUERY_TEXT = "idempotency"
+LEXICAL_HIT = "the idempotency key header"
+LEXICAL_MISS = "nothing relevant here"
+SECOND_MISS = "zzz qqq"
+
+
+@pytest.fixture
+def hybrid_backend(backend: Backend) -> Backend:
+    return backend
+
+
+async def _seed_three(store: EvidenceStore) -> None:
+    # Vector similarity to _axis(0): item-b 1.0, item-a ~0.707, item-c ~0.196.
+    await store.replace_item(_write_one("item-a", _axis(1), text=LEXICAL_HIT))
+    await store.replace_item(_write_one("item-b", _axis(0), text=LEXICAL_MISS))
+    await store.replace_item(_write_one("item-c", _axis(2, 5.0), text=SECOND_MISS))
+
+
+async def test_hybrid_returns_fields_and_fused_order(hybrid_backend: Backend) -> None:
+    store = hybrid_backend.store
+    await _seed_three(store)
+    result = await store.search_hybrid(_axis(0), QUERY_TEXT, 8, BUNDLE, MODEL, 20, 0.3)
+    # item-a is in all three lists, item-b only first in the vector list.
+    assert [s.chunk.item_id for s in result.chunks] == ["item-a", "item-b", "item-c"]
+    first = result.chunks[0]
+    assert first.bundle_id == BUNDLE
+    assert first.embedding_model == MODEL
+    assert first.title == "title of item-a"
+    assert first.chunk.text == LEXICAL_HIT
+    assert first.similarity == pytest.approx(
+        cosine_similarity(_axis(0), _axis(1)), abs=1e-6
+    )
+    assert all(-1.0 <= s.similarity <= 1.0 for s in result.chunks)
+    assert result.best_vector_similarity == pytest.approx(1.0, abs=1e-6)
+    for k in (1, 2):
+        limited = await store.search_hybrid(
+            _axis(0), QUERY_TEXT, k, BUNDLE, MODEL, 20, 0.3
+        )
+        assert len(limited.chunks) == k
+        assert limited.chunks == result.chunks[:k]
+
+
+async def test_hybrid_lexical_only_hit_carries_true_cosine_similarity(
+    hybrid_backend: Backend,
+) -> None:
+    store = hybrid_backend.store
+    await _seed_three(store)
+    # list_size 1: the vector list is only item-b, so item-a is a Lexical_Only_Hit.
+    result = await store.search_hybrid(_axis(0), QUERY_TEXT, 8, BUNDLE, MODEL, 1, 0.3)
+    by_item = {s.chunk.item_id: s for s in result.chunks}
+    assert set(by_item) == {"item-a", "item-b"}
+    assert by_item["item-a"].similarity == pytest.approx(
+        cosine_similarity(_axis(0), _axis(1)), abs=1e-6
+    )
+    assert by_item["item-b"].similarity == pytest.approx(1.0, abs=1e-6)
+    assert result.best_vector_similarity == pytest.approx(1.0, abs=1e-6)
+
+
+async def test_hybrid_best_vector_similarity_is_of_the_bounded_vector_list(
+    hybrid_backend: Backend,
+) -> None:
+    store = hybrid_backend.store
+    await _seed_three(store)
+    # Query axis(1): item-a is the best vector match and a lexical hit too.
+    result = await store.search_hybrid(_axis(1), QUERY_TEXT, 1, BUNDLE, MODEL, 1, 0.3)
+    assert [s.chunk.item_id for s in result.chunks] == ["item-a"]
+    assert result.best_vector_similarity == pytest.approx(1.0, abs=1e-6)
+
+
+async def test_hybrid_never_returns_out_of_scope_chunks(
+    hybrid_backend: Backend,
+) -> None:
+    store = hybrid_backend.store
+    other = hybrid_backend.other_workspace()
+    query = _axis(0)
+    await store.replace_item(_write_one("in-scope", query, text=QUERY_TEXT))
+    # Each out-of-scope chunk has the query's text and the query's vector.
+    await other.replace_item(_write_one("other-ws", query, text=QUERY_TEXT))
+    await store.replace_item(
+        _write_one("other-bundle", query, bundle="b-2", text=QUERY_TEXT)
+    )
+    await store.replace_item(
+        _write_one("other-model", query, model="m-2", text=QUERY_TEXT)
+    )
+    result = await store.search_hybrid(query, QUERY_TEXT, 50, BUNDLE, MODEL, 200, 0.3)
+    assert [s.chunk.item_id for s in result.chunks] == ["in-scope"]
+    other_result = await other.search_hybrid(
+        query, QUERY_TEXT, 50, BUNDLE, MODEL, 200, 0.3
+    )
+    assert [s.chunk.item_id for s in other_result.chunks] == ["other-ws"]
+
+
+async def test_hybrid_with_no_matches_returns_empty_result(
+    hybrid_backend: Backend,
+) -> None:
+    store = hybrid_backend.store
+    empty = await store.search_hybrid(_axis(0), QUERY_TEXT, 8, BUNDLE, MODEL, 20, 0.3)
+    assert empty.chunks == ()
+    assert empty.best_vector_similarity is None
+    await store.replace_item(_write_one("item-a", _axis(0), text=LEXICAL_HIT))
+    for bundle, model in (("no-such-bundle", MODEL), (BUNDLE, "no-such-model")):
+        result = await store.search_hybrid(
+            _axis(0), QUERY_TEXT, 8, bundle, model, 20, 0.3
+        )
+        assert result.chunks == ()
+        assert result.best_vector_similarity is None
+
+
+@pytest.mark.parametrize(
+    ("overrides", "field"),
+    [
+        ({"k": True}, "k"),
+        ({"k": 0}, "k"),
+        ({"k": 51}, "k"),
+        ({"list_size": 0}, "list_size"),
+        ({"list_size": 201}, "list_size"),
+        ({"list_size": True}, "list_size"),
+        ({"trigram_threshold": -0.1}, "trigram_threshold"),
+        ({"trigram_threshold": 1.1}, "trigram_threshold"),
+        ({"trigram_threshold": float("nan")}, "trigram_threshold"),
+        ({"trigram_threshold": True}, "trigram_threshold"),
+        ({"query_text": ""}, "query_text"),
+        ({"query_text": "  \t "}, "query_text"),
+        ({"vector": (1.0,) * (DIMENSIONS - 1)}, "dimensions"),
+        ({"vector": (0.0,) * DIMENSIONS}, "non-zero"),
+    ],
+    ids=repr,
+)
+async def test_hybrid_rejects_invalid_input(
+    hybrid_backend: Backend, overrides: dict[str, Any], field: str
+) -> None:
+    await hybrid_backend.store.replace_item(_write_one("item-a", _axis(0)))
+    args: dict[str, Any] = {
+        "vector": _axis(0),
+        "query_text": QUERY_TEXT,
+        "k": 8,
+        "bundle_id": BUNDLE,
+        "embedding_model": MODEL,
+        "list_size": 20,
+        "trigram_threshold": 0.3,
+    }
+    args.update(overrides)
+    with pytest.raises(RecromancerError) as info:
+        await hybrid_backend.store.search_hybrid(**args)
+    # VALIDATION_ERROR (not DEPENDENCY_UNAVAILABLE) proves no query was run.
+    assert info.value.code is ErrorCode.VALIDATION_ERROR
+    assert field in info.value.message
+
+
+async def test_hybrid_errors_do_not_leak_vector_or_text(
+    hybrid_backend: Backend,
+) -> None:
+    secret_text = "SECRET-CHUNK-TEXT-9271"
+    secret_query = "SECRET-QUERY-TEXT-5512"
+    await hybrid_backend.store.replace_item(
+        _write_one("item-a", _axis(0), text=secret_text)
+    )
+    bad = (0.123456789,) * (DIMENSIONS - 1)
+    with pytest.raises(RecromancerError) as info:
+        await hybrid_backend.store.search_hybrid(
+            bad, secret_query, 8, BUNDLE, MODEL, 20, 0.3
+        )
+    for forbidden in ("0.123456", secret_text, secret_query):
+        assert forbidden not in info.value.message

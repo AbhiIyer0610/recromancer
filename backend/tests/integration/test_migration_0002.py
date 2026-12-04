@@ -74,7 +74,7 @@ def test_both_migrations_are_recorded_and_objects_exist(
 ) -> None:
     url, schema = migrated
     names = [name for name, _ in recorded_rows(url, schema)]
-    assert names == [FIRST, SECOND]
+    assert names[:2] == [FIRST, SECOND]
     with _conn(url, schema) as conn:
         tables = {
             str(r[0])

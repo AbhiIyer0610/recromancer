@@ -7,7 +7,7 @@ inclusion: always
 ```
 backend/src/recromancer/
   domain/      entities, ids, errors              (depends on nothing)
-  grounding/   text utils, verifier               (stdlib only)
+  grounding/   text utils, verifier, rank fusion   (stdlib only)
   ingest/      pure pipeline logic: chunking, normalisation, job planning (domain only)
   ingest/fixtures/  packaged sample bundles (data only, no __init__.py), e.g. ledgerline/
   retrieval/   rank fusion, retrievers (memory, postgres)

@@ -106,3 +106,13 @@ class ScoredChunk:
     embedding_model: str
     title: str
     similarity: float  # in [-1.0, 1.0]
+
+
+@dataclass(frozen=True)
+class HybridResult:
+    """The outcome of `EvidenceStore.search_hybrid`: the fused top-k chunks, each
+    carrying its own vector Similarity, plus the best vector Similarity across the
+    whole Vector_List (which may have been fused out of the returned chunks)."""
+
+    chunks: tuple[ScoredChunk, ...]  # in Fused_Order; len <= k
+    best_vector_similarity: float | None  # None iff the Vector_List was empty

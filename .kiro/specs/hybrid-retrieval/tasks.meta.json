@@ -1,0 +1,65 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Baseline check and the three retrieval settings": [
+      {
+        "executionId": "19170180-061a-4f58-97d0-94e34cd4796f",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796379696374
+      },
+      {
+        "executionId": "19170180-061a-4f58-97d0-94e34cd4796f",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796379834189
+      }
+    ],
+    "1.2 Implement the Fuser, its properties and the structure.md line": [
+      {
+        "executionId": "19170180-061a-4f58-97d0-94e34cd4796f",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796379840827
+      },
+      {
+        "executionId": "19170180-061a-4f58-97d0-94e34cd4796f",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796380742093
+      }
+    ],
+    "1.3 Apply migration 0003 to the compose database and verify the Postgres facts (WRITES THE `public` SCHEMA)": [
+      {
+        "executionId": "19170180-061a-4f58-97d0-94e34cd4796f",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796380751894
+      },
+      {
+        "executionId": "19170180-061a-4f58-97d0-94e34cd4796f",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796381308745
+      }
+    ],
+    "1.4 Add `HybridResult`, the port method and the Fake_Evidence_Store hybrid search": [
+      {
+        "executionId": "19170180-061a-4f58-97d0-94e34cd4796f",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796381316168
+      },
+      {
+        "executionId": "19170180-061a-4f58-97d0-94e34cd4796f",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796382979427
+      }
+    ],
+    "1.5 Implement `PostgresEvidenceStore.search_hybrid` and run the contract suite against it": [
+      {
+        "executionId": "19170180-061a-4f58-97d0-94e34cd4796f",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796382585009
+      },
+      {
+        "executionId": "19170180-061a-4f58-97d0-94e34cd4796f",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796382980005
+      }
+    ]
+  }
+}

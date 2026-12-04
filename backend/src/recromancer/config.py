@@ -37,6 +37,10 @@ MIN_MAX_TOKENS = 64
 MAX_MAX_TOKENS = 4096
 MIN_RETRIEVAL_K = 1
 MAX_RETRIEVAL_K = 50
+MIN_RETRIEVAL_LIST_SIZE = 1
+MAX_RETRIEVAL_LIST_SIZE = 200
+MIN_TRIGRAM_THRESHOLD = 0.0
+MAX_TRIGRAM_THRESHOLD = 1.0
 
 _NON_BLANK_ERROR = "value must not be blank"
 _BOOL_INT_ERROR = "value must be an integer, not a boolean"
@@ -109,6 +113,9 @@ class Settings(BaseSettings):
     chat_bundle_id: str = "ledgerline"
     retrieval_k: int = 8
     similarity_floor: float = 0.60
+    retrieval_mode: Literal["vector", "hybrid"] = "vector"
+    retrieval_list_size: int = 20
+    trigram_threshold: float = 0.3
 
     _SECRET_FIELDS: ClassVar[tuple[str, ...]] = (
         "database_url",
@@ -156,7 +163,9 @@ class Settings(BaseSettings):
             raise ValueError(_NON_BLANK_ERROR)
         return value
 
-    @field_validator("anthropic_max_tokens", "retrieval_k", mode="before")
+    @field_validator(
+        "anthropic_max_tokens", "retrieval_k", "retrieval_list_size", mode="before"
+    )
     @classmethod
     def _reject_bool_int(cls, value: Any) -> Any:
         if isinstance(value, bool):
@@ -174,6 +183,21 @@ class Settings(BaseSettings):
     @classmethod
     def _check_retrieval_k(cls, value: int) -> int:
         if not MIN_RETRIEVAL_K <= value <= MAX_RETRIEVAL_K:
+            raise ValueError(_RANGE_ERROR)
+        return value
+
+    @field_validator("retrieval_list_size", mode="after")
+    @classmethod
+    def _check_retrieval_list_size(cls, value: int) -> int:
+        if not MIN_RETRIEVAL_LIST_SIZE <= value <= MAX_RETRIEVAL_LIST_SIZE:
+            raise ValueError(_RANGE_ERROR)
+        return value
+
+    @field_validator("trigram_threshold", mode="after")
+    @classmethod
+    def _check_trigram_threshold(cls, value: float) -> float:
+        # Chained comparison is False for NaN, so non-finite values are rejected.
+        if not MIN_TRIGRAM_THRESHOLD <= value <= MAX_TRIGRAM_THRESHOLD:
             raise ValueError(_RANGE_ERROR)
         return value
 

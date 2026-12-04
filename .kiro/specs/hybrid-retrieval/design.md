@@ -928,14 +928,12 @@ the first `list_size`, and taking their max.
 as grounded-chat's Property 1 generator); `list_size` from `st.integers(1, 200)`, deliberately
 including values both smaller and larger than the number of stored chunks.
 **Boundary cases.** Zero in-scope chunks (`best_vector_similarity is None`); `list_size` exactly
-equal to the chunk count; `list_size` far smaller than the chunk count (so the untruncated maximum
-over *all* chunks could differ from the `list_size`-bounded maximum — the generator deliberately
-includes a case where the single best-matching vector would be truncated out of a small
-`list_size`'s window, to prove the design's "bounded by list_size" semantics rather than "true global
-max" semantics).
-**Mutation_Check.** Compute the max over every in-scope chunk regardless of `list_size` (a global maximum
-instead of the `list_size`-bounded one): this property fails on the deliberately
-included small-`list_size` boundary case.
+equal to the chunk count; `list_size` far smaller than the chunk count. The `list_size`-bounded
+maximum and the global maximum are always equal for `list_size >= 1` (the Vector_List's first entry
+is the global best), so the bound is not observable.
+**Mutation_Check.** Take `best_vector_similarity` from the fused chunks only instead of from the
+Vector_List: this property fails on the case where the global best vector is not among the fused
+chunks. (A global maximum ignoring `list_size` is an equivalent mutant and cannot fail.)
 **Validates: Requirements 3.7**
 
 ### Property 5: The fusion-vs-identity relationship — fused result is empty iff every list is empty
