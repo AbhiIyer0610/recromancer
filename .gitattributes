@@ -2,3 +2,6 @@
 *.sql text eol=lf
 *.py text eol=lf
 backend/src/recromancer/ingest/fixtures/** text eol=lf
+*.sh text eol=lf
+Dockerfile text eol=lf
+Caddyfile text eol=lf

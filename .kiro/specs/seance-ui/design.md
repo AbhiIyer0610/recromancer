@@ -346,25 +346,27 @@ Whether the live system answers and abstains as expected is **not** verified by 
 `theme/tokens.css` holds custom properties with 6-digit hex values only (no `rgb()`, `hsl()` or
 named colours, so the contrast test can parse them): `--bg`, `--surface`, `--surface-raised`,
 `--text`, `--text-muted`, `--accent`, `--accent-text`, `--border`, `--focus`, `--danger-text`,
-`--button-bg`, `--button-text`, `--mark-bg`, `--mark-text`, `--badge-bg`, `--badge-text`.
+`--button-bg`, `--button-text`, `--button-border`, `--primary-bg`, `--primary-text`, `--mark-bg`,
+`--mark-text`, `--badge-bg`, `--badge-text` (see Open Question 16).
 `styles.css` uses only these tokens for colour. `:root { color-scheme: dark; }`. System font stack
 only. Direction: near-black blue-violet backgrounds, pale text, one ghost-green or violet accent.
 
 `theme/contrast.ts` exports `hexToRgb`, `relativeLuminance` and `contrastRatio(a, b)` using the
 WCAG 2.x formulas. `contrast.test.ts` loads `tokens.css` as a string (`import css from
-"./tokens.css?raw"`), parses `--name: #rrggbb;` pairs, and asserts:
+"./tokens.css?raw"`, which needs `test.css.include`, see Open Question 18), parses `--name: #rrggbb;` pairs, and asserts:
 
 | Pair (foreground on background) | Minimum |
 |---|---|
 | `--text` on `--bg`, `--surface`, `--surface-raised` | 4.5 |
-| `--text-muted` on `--bg`, `--surface` | 4.5 |
-| `--accent-text` on `--bg`, `--surface` | 4.5 |
+| `--text-muted` on `--bg`, `--surface`, `--surface-raised` | 4.5 |
+| `--accent-text` on `--bg`, `--surface`, `--surface-raised` | 4.5 |
 | `--danger-text` on `--bg`, `--surface` | 4.5 |
 | `--button-text` on `--button-bg` | 4.5 |
+| `--primary-text` on `--primary-bg` | 4.5 |
 | `--badge-text` on `--badge-bg` | 4.5 |
 | `--mark-text` on `--mark-bg` | 4.5 |
-| `--button-bg` on `--surface` and `--bg` (button boundary) | 3.0 |
-| `--border` on `--bg` and `--surface` | 3.0 |
+| `--button-border` and `--primary-bg` on `--bg`, `--surface`, `--surface-raised` (button boundary) | 3.0 |
+| `--border` on `--bg`, `--surface`, `--surface-raised` | 3.0 |
 | `--focus` on `--bg`, `--surface`, `--surface-raised`, `--button-bg` | 3.0 |
 
 The test also checks the function itself: black on white is 21, equal colours give 1, and the
@@ -390,11 +392,485 @@ when it finds:
   `[A-Za-z0-9+/=_-]` with no whitespace, and `(api[_-]?key|secret|password|bearer)\s*[:=]`
   (case-insensitive). The word "Idempotency-Key" and the phrase "idempotency keys" do not match any
   of these.
-- `@import`, `url(` pointing outside the bundle, or `@font-face` with a remote source in CSS
+- `@import`, `@font-face` or `url(` anywhere in CSS (Open Question 17)
 - `styles.css` lacking a `:focus-visible` rule, or containing `outline: none` or `outline: 0`
 
 It also asserts that the checker works: a small table of known-bad strings is run through the same
 matcher functions and each must be flagged, so the test cannot pass by matching nothing.
+
+## Atmosphere (Requirement 7)
+
+Everything here is decoration or sound. It uses CSS, inline SVG and WebAudio only. It adds no npm
+dependency, image, font, `url()`, host, storage or network call. Every decoration is
+`aria-hidden="true"` and `focusable="false"` (SVG) and repeats no information that is not in text
+elsewhere on the page.
+
+### New files and import edges
+
+```
+src/motion.ts                 prefersReducedMotion(), usePrefersReducedMotion()   (imports react only)
+src/audio/sound.ts            createSoundController()                              (imports ../motion)
+src/components/ouija.ts       board geometry and spelling constants (pure, no imports)
+src/components/OuijaBoard.tsx  Ghosts.tsx  Atmosphere.tsx  WhisperRow.tsx  SoundToggle.tsx
+src/test/fakeAudio.ts         FakeAudioContext for tests
+```
+
+`components/*` may import `motion`, `audio/sound` (types and the controller) and `ouija`. `audio/*`
+and `motion.ts` import nothing from `components`, `api` or `App` (ESLint `no-restricted-imports`
+override added in Task 16). `api/*` is untouched.
+
+### New tokens (tokens.css, six-digit hex)
+
+`--amber` (candle glow and flame, epitaph text, planchette, board lines), `--board-bg`,
+`--board-text`, `--fog`, `--tombstone-bg`. The mint accent stays the one interactive accent; amber
+is used only for glows and decoration. Contrast pairs are added to `contrast.test.ts` (see the
+table below). Fog is checked at full strength, which is the worst case for text over it.
+
+| Pair | Minimum |
+|---|---|
+| `--text`, `--text-muted`, `--accent-text`, `--amber` on `--fog` | 4.5 |
+| `--amber` on `--bg`, `--surface`, `--surface-raised` | 4.5 |
+| `--board-text` on `--board-bg` | 4.5 |
+| `--amber` on `--board-bg` (board lines, planchette) | 3.0 |
+| `--button-text`, `--text-muted`, `--amber` on `--tombstone-bg` | 4.5 |
+| `--button-border` on `--tombstone-bg` | 3.0 |
+
+### Ouija loading view (7.1 to 7.4, 7.13)
+
+`LoadingState({ reducedMotion })` renders, in order:
+
+1. `div.ouija-stage[aria-hidden]` with `div.ouija-board-wrap` (the creaking board) holding the SVG
+   board, and `RisingGhost` positioned at the bottom of the stage.
+2. `p.loading` with the text "Summoning..." (not hidden; it keeps the class `loading` that the
+   existing tests use).
+3. `p.loading-line[aria-hidden]` with the current Loading_Line.
+
+Board (`OuijaBoard`, viewBox 360 by 250): rounded rectangle (`rx` 36), a second inset outline,
+sun glyph and YES at the top left, moon glyph and NO at the top right, letters A to M on an outer
+arc (radius 128, angles -158 to -22 degrees, centre 180,196), letters N to Z on an inner arc
+(radius 94, angles -152 to -28), GOODBYE at the bottom centre. Letter positions are computed once
+in `ouija.ts` from those numbers. All text is `<text>` inside the SVG.
+
+Planchette: a teardrop with a window drawn around its origin, in `g.planchette` with
+`data-letter` and an inline `transform: translate(x px, y px)`. CSS `transition: transform 450ms`
+makes it glide. React state `step` advances every 700 ms (`STEP_MS`) with `setInterval`. The
+sequence is `"HELLO STRANGER "` (15 steps, the final space is the rest position at 180,178, which
+is also what the space between the words uses), then it loops. With `reducedMotion` there is no
+interval and the planchette stays at rest.
+
+Creak: the wrapper has `animation: creak 16s steps(4, end) infinite`. Keyframes hold the board
+still for about 18 percent of the cycle, then jump to the next angle within 2 percent: 0, 5, -3, 8,
+-8, back to 0 degrees. The angle never exceeds 8 degrees either way.
+
+Rising ghost: a small SVG ghost with `animation: rise 7s ease-in-out infinite`. It starts below
+the stage (clipped by `overflow: hidden`), rises, wobbles by plus or minus 4 degrees, then fades.
+
+Loading_Line list, in this order, kept in `copy.loadingLines`; the index advances every 2000 ms
+(`LINE_MS`) and wraps. It starts at the first line each time the view mounts, with no randomness,
+so tests are deterministic.
+
+1. Rattling chains...
+2. Reading Priya's PR comments in a spooky voice...
+3. Consulting the git blame of the afterlife...
+4. Blowing on the board...
+5. Asking the dead to stop typing 'fixed it'...
+
+Both intervals are cleared on unmount (tested with `vi.getTimerCount()`).
+
+### Empty state (7.5)
+
+`EmptyState` becomes: `div.empty-hero` (a `CandleGhost` on the left, tagline and intro on the
+right), the examples heading, then the example list. `CandleGhost` is a larger SVG ghost with one
+raised arm holding a candle; the flame and two concentric glow circles flicker with
+`animation: flicker 2.4s ease-in-out infinite alternate` (opacity between 0.75 and 1), and the
+whole group floats with the same `bob` rhythm as the header ghost (4 s).
+
+`Atmosphere` is rendered once by `App` as `div.atmosphere[aria-hidden]`: three fog layers (large
+radial gradients from `--fog` to `transparent`, `opacity` 0.5 or less, drifting sideways with
+`animation: drift-a|b|c` of 38 s, 52 s and 67 s, `alternate`) and one vignette layer. It is
+`position: fixed`, `pointer-events: none`, behind `.app` (`z-index: 0` against 1). It is visible in
+every view, including loading.
+
+Tombstones: each `li.tombstone` holds `span.epitaph[aria-hidden]` above the existing `button`. The
+button text stays exactly the Example_Question, so its accessible name is unchanged. The button has
+a rounded top (`border-radius: 2.5rem 2.5rem 0.5rem 0.5rem`) and `--tombstone-bg`. The list is a
+two-column grid so the empty view still fits in 1280 by 720.
+
+Epitaphs (in `copy.epitaphs`, same order as the examples): "RIP Redis cache", "Here lies the
+double-posted webhook", "Multi-currency RFC: a spirited debate", "Kafka: not buried here". They
+are word play on topics that are in the record (or, for Kafka, not in it) and state no feelings
+or opinions of the person.
+
+### Answer, abstained and error cards (7.6, 7.7)
+
+- Answer: `AnswerCard` article gets `position: relative` and `animation: settle 1s ease-out`
+  (opacity 0 to 1, `translateY(10px)` to 0, a small scale overshoot). `PeekingGhost` is a small SVG
+  (head dome and two hands, 4 rem by 2.5 rem) placed with `top: -2.4rem; right: 1.5rem` so its
+  hands sit on the card's top edge. The ghost is drawn only above the edge, so it never needs to
+  go behind the card.
+- Abstained: `ShrugGhost` (arms up, flat mouth, a small question mark) to the left of the existing
+  text and buttons.
+- Error: `KnockedCandleGhost` (wide eyes, round mouth, a candle lying on its side, a thin smoke
+  wisp that fades with `animation: smoke 3s ease-in-out infinite`) to the left of the existing text
+  and button.
+
+### Whisper_Line (7.8)
+
+`WhisperRow` renders `p.whisper` and, in the same row, the Sound_Toggle. It sits directly after the
+Question_Box, so tab order is: input, submit, Sound_Toggle, then the result. The line is guidance
+text and is not hidden from assistive technology. Lines (in `copy.whispers`):
+
+| View | Line |
+|---|---|
+| empty | The dead are patient, but your deadline isn't. Pick a question below. |
+| loading | Keep very still. The spirits are being summoned. |
+| answered | Check the sources. Even ghosts should show their work. |
+| abstained | No record, no answer. Try another question. |
+| error | Even the afterlife has outages. Give it another go. |
+| cleared | A clean slate. Ask the ghost something. |
+
+### Sound (7.9 to 7.12)
+
+`createSoundController(options)` in `audio/sound.ts`:
+
+```ts
+type SoundName = "creak" | "whoosh" | "chime" | "thump";
+interface SoundController {
+  readonly supported: boolean;      // an AudioContext class exists (looked up when read)
+  isOn(): boolean;                  // the user's choice AND not reduced motion
+  turnOn(): boolean;                // call from a click handler; creates the AudioContext
+  turnOff(): void;                  // stops every sound, keeps the context
+  play(sound: SoundName): void;     // no-op unless on, supported and not reduced motion
+  stopAll(): void;
+  dispose(): void;                  // stops everything, closes the context, back to off
+  subscribe(listener: () => void): () => void;
+}
+options: { audioContext?: (new () => AudioContext) | null; reducedMotion?: () => boolean; random?: () => number }
+```
+
+- Nothing is created at import or at construction. The context is created only inside `turnOn()`.
+- `App` creates the controller once (`useState` initialiser) and reads `isOn()` with
+  `useSyncExternalStore(subscribe, isOn)`, so the toggle label always reflects the controller. When
+  reduced motion is on, `isOn()` is false, so the label reads "Sound off" without any effect that
+  sets state.
+- Master gain 0.4 into the destination; each sound peaks at 0.05 to 0.12 before that, so the
+  loudest sound reaches 0.048 of full scale.
+- Every playing sound is tracked. `stopAll()` stops and disconnects each one. A sound removes
+  itself when it ends. `play`, `stopAll` and `dispose` never throw (WebAudio errors are swallowed
+  inside the module with no logging).
+- `dispose()` is idempotent and returns the controller to its initial off state, so React
+  StrictMode's mount, cleanup, mount sequence cannot leave it broken.
+
+| Sound | Played when | Synthesis | Peak gain |
+|---|---|---|---|
+| creak | a question is submitted | sawtooth 70 to 130 Hz with random jitter, band-pass 400 to 1400 Hz sweep, about 1 s | 0.05 |
+| whoosh | the answer is an abstention | 1.2 s of white noise, band-pass sweep 300 to 1200 Hz and back | 0.06 |
+| chime | an answer arrives | two sines at 880 and 1318.5 Hz, exponential decay over 0.9 s | 0.05 |
+| thump | an error card appears | sine 110 to 45 Hz over 0.25 s, decay by 0.35 s | 0.12 |
+
+When a request settles, `App` calls `stopAll()` (ends the creak) and then plays the result sound.
+On unmount `App` calls `dispose()`.
+
+`SoundToggle`: a `button` whose visible text and accessible name are "Sound off" or "Sound on" (the
+name states the current state; there is no `aria-pressed`, to avoid saying it twice). A small
+decorative speaker icon is `aria-hidden`. It is `disabled` when `!supported` or when reduced
+motion is on, and then `aria-describedby` points to a visually hidden text "Sound is not available
+here."
+
+### Reduced motion (7.13)
+
+`usePrefersReducedMotion()` uses `useSyncExternalStore` on `matchMedia("(prefers-reduced-motion:
+reduce)")` and returns false when `matchMedia` does not exist (jsdom). CSS: the existing
+`@media (prefers-reduced-motion: reduce)` block already removes every `animation` and
+`transition`, which stops the creak, bob, fog drift, flicker, rise, settle and the planchette's
+glide. JavaScript adds: the planchette interval does not run, the sound controller refuses to
+turn on, and the toggle is disabled. The rotating Loading_Line is only text, and keeps rotating.
+
+### Flash safety (7.14)
+
+No element changes brightness faster than once per second. A test reads `styles.css` and checks
+that every `animation` and `animation-duration` value, outside the reduced-motion block, has a first
+time value of at least 1 s. JavaScript-driven changes are the planchette (every 700 ms, a move and
+not a brightness change) and the Loading_Line (every 2 s).
+
+### Tests for the atmosphere
+
+| Req | Test |
+|---|---|
+| 7.1 | `OuijaBoard.test` (A to Z, YES, NO, GOODBYE, sun, moon); `LoadingState.test` (planchette spells H E L L O, rest, S T R A N G E R and loops, using fake timers) |
+| 7.2 | `styles.test` (every `rotate(...)` in the `creak` keyframes is within 8 degrees) |
+| 7.3 | `LoadingState.test` (line 1 at start, line 2 after 2000 ms, wraps after five lines, interval cleared on unmount) |
+| 7.4 | `LoadingState.test` ("Summoning..." found by text and not inside an `aria-hidden` element; the stage, line and every SVG are `aria-hidden`); `App.test` (no ghost SVG without `aria-hidden`) |
+| 7.5 | `EmptyState.test` (candle ghost, epitaph above each button, button name equals the example, epitaph hidden); `App.test` (atmosphere layer is `aria-hidden`) |
+| 7.6 | `AnswerCard.test` (peeking ghost present and hidden, content unchanged, class `settle`) |
+| 7.7 | `AbstainedCard.test` (shrug ghost hidden, fixed texts unchanged, same for the error card) |
+| 7.8 | `App.test` (Whisper_Line per view) |
+| 7.9 | `App.test` (default "Sound off", click gives "Sound on", name checked with `getByRole`, focus ring rule in `styles.test`, no storage calls) |
+| 7.10, 7.11 | `sound.test` (no context before `turnOn`, one context after, creak starts oscillators, chime on answer, thump on error, whoosh on abstention, every source stopped by `stopAll`, `dispose` closes, gain stays low, no audio element or fetch); `App.test` (stops on unmount) |
+| 7.12 | `sound.test` and `App.test` (no `AudioContext` gives a disabled toggle and no throw; reduced motion gives a disabled toggle and `turnOn()` false) |
+| 7.13 | `LoadingState.test` (reduced motion: planchette stays at rest, no stepping); `styles.test` (the reduced-motion block exists and sets `animation: none` and `transition: none`) |
+| 7.14 | `styles.test` (every animation duration at least 1 s) |
+| 7.15 | `hygiene.test` (no console, storage, hosts, `url()`); `package.test` (dependencies and devDependencies equal the pinned lists) |
+| 7.16 | `contrast.test` (new pairs) |
+
+## Haunted shell (Requirement 8)
+
+The visual target is `reference/preview.html` (three scenes: home, loading, answer; its CSS is the
+layout reference) and the screenshots beside it. The art is the kit in `src/art/HalloweenArt.tsx`
+and the scenery and keyframes in `src/theme/halloween.css`. The kit is used as delivered, with two
+edits that the spec requires (see Open Questions 33 and 34). Nothing is redrawn.
+
+This section replaces the art and layout of the "Atmosphere" section: the board, planchette
+stepping, rising ghost, candle ghost, fog layers, tombstone epitaphs, card ghosts and the 1-second
+animation rule. The sound controller, the reduced-motion hook, the Whisper_Line text, the
+Loading_Line list and the contrast rules of that section stay.
+
+### Files
+
+```
+src/art/HalloweenArt.tsx           kit (unchanged)
+src/theme/halloween.css            kit (two edits)
+src/theme/tokens.css               merged tokens, six-digit hex only
+src/theme/styles.css               layout and components, tokens only, no colour literal
+src/components/Backdrop.tsx        sky, stars, two fog layers, spotlight element, Scenery
+src/components/Scenery.tsx         the fixed kit pieces
+src/components/Floaters.tsx        roaming ghosts and bats
+src/components/floaterRules.ts         pure: nextSpawn, delayFor, caps and ranges
+src/spotlight.ts                   useSpotlight(ref, enabled)
+src/components/NavBar.tsx          brand, Home, How it works, Case file, children (Sound_Toggle)
+src/components/HowItWorks.tsx  CaseFile.tsx  PanelFrame.tsx
+src/components/Hero.tsx            large ghost, h1, tagline, chip (the label)
+src/components/EmptyState.tsx      stones title and the four TombstoneButtons
+src/components/TombstoneButton.tsx li with the epitaph and the button
+src/components/OuijaLoading.tsx    kit board, "Summoning...", joke, two Risers
+src/text/lines.ts                  splitLines(answer)
+```
+
+Deleted: `Atmosphere.tsx`, `Ghosts.tsx`, `GhostHeader.tsx`, `Header.tsx`, my `OuijaBoard.tsx`,
+`ouija.ts`, `LoadingState.tsx` and their tests. Import edges: `art/*` imports nothing;
+`floaterRules.ts` and `text/lines.ts` import nothing; components may import `art/*`, `motion`,
+`spotlight`, `audio/sound` (types only) and `copy`; `spotlight.ts` imports react only.
+
+### Colours: literals and tokens
+
+Decorative colours (sky, scenery, ghost bodies, glows, the planchette) are literals in
+`halloween.css` and `HalloweenArt.tsx` and are not text, so they are outside the contrast test.
+Every text, border and focus colour comes from `tokens.css`, and so do the backgrounds that sit
+under text. `styles.css` contains no colour literal; glows and translucent panels use
+`color-mix(in srgb, var(--token) N%, transparent)`. A test enforces that.
+
+The `:root` block of `halloween.css` is merged into `tokens.css` (kit names kept: `--night-0`,
+`--night-1`, `--night-2`, `--ink`, `--muted`, `--pumpkin`, `--pumpkin-deep`, `--candle`, `--slime`,
+`--violet`, `--blood`, `--stone`). `--display` is a font stack, not a colour, so it lives in the
+non-colour `:root` of `styles.css` (the contrast parser accepts only six-digit hex in
+`tokens.css`). Added tokens, each from a value in the preview unless noted:
+
+| Token | Value | Used for |
+|---|---|---|
+| `--sky-glow` | #472a72 | worst-case sky colour behind text (the top-right glow of the sky) |
+| `--peach` | #ffd9a8 | current nav button text, marker text |
+| `--lilac` | #d6caff | badge text |
+| `--danger` | #ffb3a7 | error card text (kept from the earlier theme) |
+| `--card-top`, `--card-bottom` | #2a1a4a, #170e2b | answer, abstained, error and source cards |
+| `--field-bg` | #150d29 | the question input |
+| `--cite-bg` | #120a22 | citation rows |
+| `--badge-bg` | #2f2160 | kind badge |
+| `--mark-bg` | #4a2b44 | marker buttons, and the quote highlight text pair |
+| `--stone-top`, `--stone-bottom` | #4a4570, #3d3960 | tombstone buttons (top darkened, Open Question 35) |
+| `--stone-edge` | #a8a2d0 | tombstone border (raised from #8f89bb, which was 2.72:1 on the stone) |
+| `--edge` | #7b66b8 | nav button and citation borders (raised, Open Question 35) |
+| `--primary-top` | #ffa63d | Ask button gradient top (bottom is `--pumpkin-deep`) |
+| `--ink-dark` | #2a1100 | text on the Ask button and on the highlighted quote |
+| `--seal` | #c2263a | citation number seal (solid, Open Question 35) |
+| `--white` | #ffffff | seal number |
+
+`--violet` is raised from #6a4cc2 to #7a5cd6 so that the input border reaches 3:1 (Open Question 35).
+
+Contrast pairs added to `contrast.test.ts` (4.5 for text, 3.0 for borders and the focus ring):
+
+| Pair | Min |
+|---|---|
+| `--ink`, `--muted`, `--slime`, `--candle` on `--night-0`, `--night-1`, `--night-2`, `--sky-glow` | 4.5 |
+| `--ink`, `--muted`, `--slime` on `--card-top`, `--card-bottom`, `--cite-bg` | 4.5 |
+| `--pumpkin` on `--night-0`, `--night-1`, `--card-top`, `--card-bottom` | 4.5 |
+| `--ink`, `--candle` on `--stone-top`; `--ink` on `--stone-bottom` (disabled stones use `--ink` too) | 4.5 |
+| `--ink`, `--muted` on `--field-bg` | 4.5 |
+| `--peach` on `--night-2` and `--mark-bg`; `--lilac` on `--badge-bg`; `--danger` on `--card-top`, `--card-bottom` | 4.5 |
+| `--ink-dark` on `--primary-top`, `--pumpkin-deep`, `--pumpkin`; `--white` on `--seal` | 4.5 |
+| `--edge` on `--night-0`, `--night-2`, `--card-top`, `--card-bottom` | 3.0 |
+| `--violet` on `--night-0` and `--field-bg`; `--stone-edge` on `--night-0`, `--stone-top` | 3.0 |
+| `--pumpkin` on `--night-0`, `--card-top`; `--pumpkin-deep` on `--night-0`; `--blood` on `--night-0`, `--card-bottom`; `--stone` on `--night-0` | 3.0 |
+| `--slime` (focus ring and cite button border) on `--night-0`, `--night-1`, `--night-2`, `--sky-glow`, `--card-top`, `--card-bottom`, `--field-bg`, `--cite-bg`, `--stone-top`, `--stone-bottom` | 3.0 |
+
+The Spotlight lightens the sky by at most 11 percent toward amber. It is not modelled in the test
+(Open Question 36).
+
+### Components and behaviour
+
+- **Backdrop** renders, inside one `div[aria-hidden]` that is not a containing block: `.sky`, `.stars`
+  (60 stars from a seeded generator, so the markup is the same on every render), `.fog`, `.fog.two`,
+  `.spotlight` and `Scenery`. All are the kit's fixed layers, `pointer-events: none`.
+- **Scenery** renders the kit pieces as in the preview: Moon, two Cobwebs, DeadTree, three
+  Tombstones, two Pumpkins, two Candles, one Cauldron (all `.rail` except moon and webs, so they
+  hide below 1100 px) and two Spiders on threads. Wrapper `div`s carry the kit class names.
+- **Floaters**: described next.
+- **NavBar** is a `nav[aria-label="Main"]` with the brand `button` (Ghost plus the name
+  "Recromancer", no `aria-current`), three `button.navbtn` ("Home", "How it works", "Case file")
+  where the current Page has `aria-current="page"`, a spacer, and `children` (the Sound_Toggle).
+  The brand button uses the Display_Font.
+- **Pages**: App holds `page: "home" | "how" | "case"` beside the existing `view`. `goHome()` aborts
+  the pending request, resets `pending`, stops sound, clears the announcement, sets `view` to
+  `empty` and `page` to `home`. "How it works" and "Case file" set `page` and remember the clicked
+  button; Back sets `page` to `home` without touching `view`, and returns focus to that button. A
+  panel moves focus to its heading when it opens.
+- **PanelFrame** is `section.card.panel` with an `h1` (`tabIndex=-1`, the Display_Font), the
+  content, and the "Back to the seance" button. Copy lives in `copy.ts` (`howSteps`, `caseParagraphs`).
+- **Hero** (Empty_State only): `Ghost` in `.hg`, `h1` ("Who you gonna call?" and `em` "Priya's
+  ghost." in `--slime`), the tagline, and the label chip. It renders the Reconstruction_Label, so the
+  Empty_State has no footer label.
+- **Headings**: the Hero `h1` in the Empty_State, a visually hidden `h1` "Recromancer" in the other
+  Home views, and the panel `h1` in How it works and Case file. The examples heading, the answer
+  heading and the panel sections are `h2`.
+- **Footer**: `p.foot` with the label, shown in every view except the Empty_State.
+- **TombstoneButton**: `li.stone-item` containing `span.epi[aria-hidden]` (positioned above the
+  text) and `button.stone` whose text is exactly the question. Hover and focus-within lift the whole
+  `li`. Epitaphs (copy.epitaphs): "R.I.P. Redis", "Keys of Fate", "Currency Curse", "Ghost of Kafka".
+- **OuijaLoading**: `section.stage` with the kit `OuijaBoard` in `.ouija` (its keyframes spell
+  H E L L O, YES, S T R A N G E R and creak the board), `p.say` "Summoning..." (not hidden),
+  `p.joke[aria-hidden]` with the current Loading_Line (index advances every 2000 ms, starts at the
+  first line, cleared on unmount), and two `div.riser[aria-hidden]` (`Ghost` with the bubble "Boo!
+  Almost there...", and `GhostBoo`). The `.stage` decoration wrapper around the board is
+  `aria-hidden`. No timers other than the joke interval.
+- **AnswerCard**: `article.card` (class `settle`), `Cobweb` in `.web`, two peeking ghosts
+  (`.peek`, `.peek-b`), the heading, the answer as `splitLines` spans (`span.line`, each with
+  `--i`, fade delay 450 ms apart, `animation-fill-mode: backwards` so that removing the animation
+  shows everything at once), markers styled as the preview's `.mk`, the citation rows (`.cite` with a
+  `.seal` number, meta, quote, "Open source for citation n"), and the Source_Panel as before.
+- **AbstainedCard**: `GhostWink` (the shrug) beside the fixed text and the two buttons. **ErrorCard**:
+  `Ghost` beside `Candle` rotated 80 degrees (class `toppled`), the fixed text and Retry.
+- **Whisper_Line**: unchanged text (copy.whispers) under the question box.
+
+### Floaters (pure core)
+
+`floaterRules.ts` exports `MAX_GHOSTS = 3`, `MAX_BATS = 2`, `MIN_DELAY_MS = 6000`, `MAX_DELAY_MS = 14000`,
+`delayFor(random)` and `nextSpawn(active, random, id): { delayMs, floater | null }`.
+
+Oracle: `delayMs` is an integer from 6000 to 14000 inclusive; a returned floater never takes its kind
+above its cap (so the active set never exceeds 3 ghosts and 2 bats); `floater` is null only when both
+caps are full; `top` is 6 to 72 percent, ghost width 44 to 84 px and lifetime 24 to 38 s, bat width
+40 to 70 px and lifetime 14 to 22 s. Boundaries: `random` returning 0 and 0.999999, both caps full,
+only one cap full (the other kind is chosen), empty set. `random` values are clamped below 1.
+
+`Floaters({ random? })`: when `usePrefersReducedMotion()` is true it renders nothing and sets no
+timer. Otherwise one `setTimeout` chain: wait `delay`, then if `document.hidden` do not spawn and
+wait for `visibilitychange`; else add the floater, schedule its removal after `seconds` + 500 ms, and
+schedule the next spawn. A `visibilitychange` to hidden clears the spawn timer; to visible schedules
+a new one. The component clears every timer and listener on unmount. Ghosts sit in
+`div.sail > div.floater > svg` (the kit's drift and fade inside a sideways crossing in
+`styles.css`: `sail` and `sail-back`, transform only); bats use the kit's `.bat` with one
+iteration. Everything is inside `div.floaters[aria-hidden]` (kit: fixed, `pointer-events: none`).
+
+### Spotlight
+
+`useSpotlight(ref, enabled)` listens to `pointermove` on `window` (passive). The handler stores the
+latest coordinates and, if no frame is pending, calls `requestAnimationFrame`; the frame callback
+writes `--mx` and `--my` (px) on the `.spotlight` element with `style.setProperty` and clears the
+pending flag. There is no React state. The listener and any pending frame are removed on cleanup.
+When `enabled` is false (reduced motion) nothing is registered and the kit's static default stays.
+
+### Font
+
+`@fontsource/creepster` 5.3.0, license OFL-1.1 (from `npm view`), ships
+`files/creepster-latin-400-normal.woff2` (28.1 kB) and `latin-400.css` (270 bytes; verified with
+`npm pack --dry-run`). `main.tsx` has `import "@fontsource/creepster/latin-400.css"`: a JavaScript
+import that Vite bundles; the package's CSS refers to its own local woff2, which Vite emits into
+`dist/assets`. There is no CSS `@import` and no remote URL. `--display` keeps the kit's fallback
+stack (`"Creepster","Chiller","Papyrus",Georgia,"Times New Roman",serif`); body text stays in
+system fonts. `frontend/THIRD_PARTY.md` names the package, version, license and copyright line
+copied from the package's `LICENSE` file.
+
+### Layout (from the preview)
+
+`.shell` is `position: relative; z-index: 3; max-width: 1080px; margin: 0 auto; padding: 0 24px
+220px` (the bottom padding keeps content clear of the Risers). The nav is sticky with a fading
+backdrop. The hero is a flex row (128 px ghost, text); the ask form is a flex row (field, Ask
+button 62 px high); the tombstones are a four-column grid; the cards use the pumpkin border and glow.
+Below 700 px the hero, tombstones and nav wrap into one column. z-order: sky and stars 0; fog and
+Scenery 1; Spotlight and Floaters 2; shell 3; Risers 4; nav 6 (inside the shell).
+
+### Tests for Requirement 8
+
+| Req | Test |
+|---|---|
+| 8.1 | `css.test` (fixed layers, `.shell` max width 1080 px, kit breakpoint `max-width: 1099.98px` for `.rail`) |
+| 8.2, 8.4 | `NavBar.test` (names, order, one `aria-current`, Tab order, Enter and Space) |
+| 8.3, 8.5 | `App.nav.test` (no `history` or storage use; Home aborts: the fetch signal is aborted, view is the Empty_State, sound stopped) |
+| 8.6, 8.7, 8.8 | `HowItWorks.test`, `CaseFile.test`, `App.nav.test` (Back keeps the answer; pending request untouched; focus returns) |
+| 8.9 | `OuijaLoading.test` (aria-hidden decoration, "Summoning..." by text and not hidden, joke rotation at 2000 ms with fake timers, timers cleared) |
+| 8.10 | `floaterRules.test` (the oracle above), `Floaters.test` (caps over a long run, delays 6000 to 14000, nothing before 6000, nothing while hidden, nothing under reduced motion, timers cleared) |
+| 8.11 | `EmptyState.test` (four buttons with the exact texts and names, hidden epitaphs) |
+| 8.12 | `AnswerCard.test`, `AbstainedCard.test`, `lines.test` (`splitLines(s).join("") === s`) |
+| 8.13 | `spotlight.test` (one write per frame, none when disabled, cleanup) |
+| 8.14 | `font.test` (import in `main.tsx`, no `@import`, fallback stack, `THIRD_PARTY.md`, package list) |
+| 8.15, 8.16 | `App.test` (one label and one `h1` in each of empty, loading, answered, abstained, error, cleared, how, case) |
+| 8.17 | `App.test` (every SVG inside an `aria-hidden` element; no focusable element inside decorative layers); `css.test` (`pointer-events: none` on Backdrop, Scenery, Floaters, Risers) |
+| 8.18 | `hygiene.test`, `css.test` (keyframes use only `transform` and `opacity`; no animation cycle shorter than 334 ms), build sizes |
+| 8.19 | `contrast.test`, `css.test` (no colour literal in `styles.css`) |
+
+### Open Questions and Additions (Requirement 8)
+
+33. **Edit to the kit: `:root` removed from `halloween.css`.** The user asked for the variables to
+    be merged into `tokens.css` without duplicates, so the block is deleted there. `--display`
+    moves to `styles.css`.
+34. **Edit to the kit: breakpoint.** The kit hides `.rail` at `max-width: 1100px`, which hides it at
+    exactly 1100 px, but Requirement 8.1 says visible at 1100 px and wider. The kit media query is
+    changed to `max-width: 1099.98px`, and a CSS test pins it.
+35. **Contrast corrections to the preview.** Values below 4.5:1 or 3:1 were adjusted: tombstone top
+    #625c8a to #4a4570 (the epitaph is 21 px, not large text), nav and citation border #4b3a7a to
+    #7b66b8, tombstone border #8f89bb to #a8a2d0, input border #6a4cc2 to #7a5cd6, the seal is a solid #c2263a instead of a gradient
+    (white number), text colours #cbbff0, #a79dc8 and #9d93bf are merged into `--muted`, and the
+    foot line uses the exact label text instead of the preview's "Beware: ..." sentence.
+36. **Spotlight uses two variables.** The kit's CSS reads `--mx` and `--my`. The hook writes both in
+    one frame callback. Requirement 8.13 is worded "CSS custom properties". It is one update per
+    frame; switching to a single variable would need a change to the kit rule.
+37. **Home keeps the draft.** Choosing Home clears the result and aborts the request but leaves the
+    text in the input, which is less destructive.
+38. **Back does not reset.** "Back to the seance" returns to the Home page as it was, including a
+    pending request; "Home" resets. A pending request keeps running while a panel is open.
+39. **Focus.** A panel moves focus to its `h1`. Back returns focus to the button that opened the
+    panel. Choosing Home leaves focus where it was.
+40. **Hidden `h1`.** Non-empty Home views have a visually hidden `h1` "Recromancer" so that every
+    view has exactly one.
+41. **Epitaph outside the button.** The preview puts the epitaph inside the button. Here it is a
+    sibling, positioned over it, so the button text and name stay exactly the question.
+42. **Floater timing.** The first Floater appears after the first random delay (6 to 14 s), not at
+    once. Removal is by a timer (lifetime plus 0.5 s) because `animationend` does not fire in tests.
+    A floater that is mid-flight when the tab is hidden is still removed on time.
+43. **Answer lines.** "Lines" are sentences, split after `.`, `!` or `?` (and any citation markers
+    that follow) when whitespace or the end comes next. The split keeps every character, so the
+    text content equals the answer.
+44. **Risers under reduced motion** are shown still (the kit sets `transform: none`).
+45. **`color-mix()`** is used in `styles.css` for translucent panels and glows so that no colour
+    literal is needed there. It needs a browser from 2023 or later.
+46. **Bundle budget** is 320 KB of JavaScript and 60 KB of CSS; the font file is separate. This
+    replaces the earlier 300 KB budget (Open Question 32).
+47. **Requirement 7.14 (every animation 1 second or longer)** cannot hold with the kit (wing flaps
+    last 0.28 s per half cycle). It is replaced by "no cycle shorter than 334 ms, only transform and
+    opacity" (Requirement 8.18). Nothing flashes: the fastest change is a wing flap of 1.8 cycles per
+    second, and it is a shape change, not a brightness change.
+48. **Task 17 is superseded.** Its polish checks are part of Task 25.
+49. **File name.** The pure Floater module is `floaterRules.ts`, not `floaters.ts`: on Windows a file
+    `floaters.ts` and the component `Floaters.tsx` differ only in case and TypeScript rejects the pair.
+50. **Task 16 was finished first.** It was still open when Requirement 8 arrived, and the Nav_Bar needs
+    the Sound_Toggle, so the toggle, the App wiring and the sound tests were completed before Task 18.
+51. **Built sizes (Task 25).** JavaScript 263.8 KB, CSS 18.5 KB, font files separate (27.5 KB woff2 and
+    31.9 KB woff; the woff is a fallback that Vite also emits).
+52. **Layout under 720 px of height.** The preview's home scene is about 730 px tall at 1280 wide, so the
+    gravestones may sit partly below the fold at 1280 by 720. This is reasoned from the CSS and is to be
+    checked by eye (Task 12).
+53. **Panels do not keep component state.** Back returns to the Home view in App state (the answer, the
+    question, any pending request), but an open source panel inside the answer card is closed, because
+    the card is unmounted while a panel is shown.
 
 ## Requirement-to-design-to-test mapping
 
@@ -441,6 +917,8 @@ Test files are named for the module under test. "App.test" means `src/App.test.t
 | 6.5 | test suite | Tasks 3 to 9: one test per state listed in 6.5 |
 | 6.6 | listed cases | 1.2 in `QuestionBox.test`; injection in `AnswerCard.test` and `SourcePanel.test`; out-of-range in `markers.test` and `AnswerCard.test`; raw error in `App.test` |
 | 6.7 | package scripts | Tasks 2 and 11 run `npm run lint`, `npm run typecheck`, `npm test -- --run` and time each |
+| 7.1 to 7.16 | "Atmosphere (Requirement 7)" | See the test table at the end of that section. Requirement 8 replaces parts of it |
+| 8.1 to 8.19 | "Haunted shell (Requirement 8)" | See "Tests for Requirement 8" in that section |
 
 ## Risks
 
@@ -492,11 +970,6 @@ reviewer can accept them or ask for a requirements amendment.
 10. **Header is always visible**, and the Empty_State carries the large ghost, tagline and
     Reconstruction_Label as Requirement 2.1 states. For other views the label is rendered once
     below the Result_Area (Requirement 2.5).
-15. **Examples during loading.** Requirement 2.4 says the Example_Questions are disabled while a
-    request is pending. The Loading_State replaces the Empty_State, so they are absent rather than
-    disabled. The `disabled` prop exists and is tested on the component, and the pending guard in
-    `App.submit` is tested. If a visibly disabled list is wanted, the Loading_State must render the
-    examples too.
 11. **Dates** show `YYYY-MM-DD` taken from the UTC timestamp string, not converted to local time.
 12. **`kind`** is validated as a non-empty string, not against a fixed list.
 13. **Hygiene test** (`hygiene.test.ts`) enforces Requirements 1.7, 4.5, 6.1 (focus rule) and 6.3
@@ -508,6 +981,59 @@ reviewer can accept them or ask for a requirements amendment.
     accepts quotes. The mark holds the original body span, which may differ from the quote only in
     whitespace. The "not found" branch (4.4) is unchanged. `requirements.md` is not edited; if the
     reviewer wants the wording aligned, 4.3 and 4.4 need an amendment.
+15. **Examples during loading.** Requirement 2.4 says the Example_Questions are disabled while a
+    request is pending. The Loading_State replaces the Empty_State, so they are absent rather than
+    disabled. The `disabled` prop exists and is tested on the component, and the pending guard in
+    `App.submit` is tested. If a visibly disabled list is wanted, the Loading_State must render the
+    examples too.
+16. **Theme tokens and contrast pairs changed in Task 11.** Buttons are outlined (dark fill, accent
+    border) and the submit button is filled with the accent. The pair "`--button-bg` on `--surface`
+    (button boundary)" is replaced by `--button-border` and `--primary-bg` on `--bg`, `--surface`
+    and `--surface-raised` at 3.0, because the boundary of a dark button is its border. New tokens:
+    `--button-border`, `--primary-bg`, `--primary-text`. `--text-muted` and `--accent-text` are also
+    checked on `--surface-raised`, and `--primary-text` on `--primary-bg` at 4.5. One test asserts
+    the single accent: `--accent-text`, `--focus`, `--primary-bg`, `--mark-bg` and `--button-border`
+    all equal `--accent`. The focus ring is not checked against `--primary-bg`: it has the same
+    value, so the ring on the submit button is drawn 3px outside the button, against the surface.
+17. **Stricter CSS hygiene.** The hygiene test rejects any `@import`, `@font-face` or `url(` in CSS,
+    not only remote ones, because the page bundles no font or image.
+18. **Vitest and CSS `?raw`.** Vitest replaces CSS files, including `?raw` imports, with an empty
+    string by default. `vite.config.ts` sets `test.css.include` to the two files in `src/theme/` so
+    the contrast and hygiene tests read the real text. Without it the tests read an empty string.
+
+### Added with Requirement 7 (decisions beyond the requirements)
+
+19. **Toggle name states the current state.** "Sound off" and "Sound on" are the accessible names
+    you specified, so the name says what is true now and there is no `aria-pressed`. A screen
+    reader user hears the state, then activates it to change it.
+20. **Toggle is disabled, not hidden,** when there is no `AudioContext` or reduced motion is on,
+    with a hidden explanation. A missing control would be harder to understand than a disabled one.
+21. **Sound mapping.** Creak on submit, chime on an answer, whoosh on an abstention, thump on an
+    error. Nothing plays when the toggle is switched on (no confirmation sound), to avoid a sound
+    nobody asked for.
+22. **Toggle placement.** It sits in the row under the Question_Box, not in the header, so keyboard
+    order matches visual order and the first Tab stop stays on the question input.
+23. **Loading_Line keeps rotating under reduced motion.** It is a text change, not motion. The
+    order is fixed and starts at the first line, with no randomness.
+24. **Planchette and lines are React state with `setInterval`,** 700 ms and 2000 ms, so they can be
+    tested with fake timers and stopped for reduced motion.
+25. **Epitaphs live in `copy.ts`,** are hidden from assistive technology and sit outside the
+    button, so the button's name is exactly the example question.
+26. **Amber is a second colour,** limited to glows, flames, the epitaph and the board. Interactive
+    controls and focus stay mint.
+27. **Fog and vignette are one fixed `aria-hidden` layer behind the content,** with
+    `pointer-events: none`. Fog is contrast-tested at full strength, the worst case.
+28. **The no-flash rule is enforced as "every CSS animation lasts at least 1 second,"** which is a
+    stricter and simpler test than counting flashes. The settle animation therefore lasts 1 s.
+29. **A test locks `package.json`.** It compares dependencies and devDependencies with the pinned
+    lists so a new dependency fails the suite (Requirement 7.15).
+30. **Layout budget.** The candle ghost sits beside the tagline and the tombstones are a two-column
+    grid, so the empty view should still fit in 1280 by 720. This is reasoned from the CSS and is
+    to be checked by eye.
+31. **Group 5 is placed before the manual Task 12,** and Task 12 should be run last, after the
+    polish, so the walk-through sees the final page.
+32. **Bundle budget.** The built JavaScript must stay under 300 KB; the size is reported after
+    Task 17.
 
 ## Pinned versions
 

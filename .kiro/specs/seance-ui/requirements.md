@@ -41,6 +41,20 @@ endpoints above.
 - **Error_Card**: The card shown when an ask request fails.
 - **API_Failure**: Any HTTP status other than 200, a network failure, a response body that is not valid JSON, or a 200 body that does not match the shape above.
 - **Plain_Text**: Text rendered as React text nodes, never as HTML.
+- **Decoration**: Any element added by Requirement 7 that carries no information beyond what is already available as text: the Ouija_View, the Loading_Line, every ghost, the candle, the fog, the vignette and the epitaph labels.
+- **Ouija_View**: The inline-SVG Ouija board, planchette and rising ghost shown while an ask request is pending.
+- **Loading_Line**: One short funny line shown under "Summoning..." and replaced every 2 seconds.
+- **Whisper_Line**: The short friendly line under the Question_Box that depends on the current view.
+- **Sound_Toggle**: The button that turns synthesised sound on and off.
+- **Backdrop**: The fixed layers behind the content: sky, stars, fog, spotlight, scenery and Floaters.
+- **Scenery**: The fixed art at the sides and corners of the window (moon, tree, gravestones, pumpkins, candles, cauldron, cobwebs, spiders).
+- **Floater**: A ghost or a bat that drifts across the window and then disappears.
+- **Riser**: A ghost that rises from the bottom of the window during loading, with an optional speech bubble.
+- **Nav_Bar**: The bar at the top of every view with the brand button, the view buttons and the Sound_Toggle.
+- **Page**: One of the three in-page views held in App state: Home, How it works and Case file.
+- **Hero**: The large ghost, the heading "Who you gonna call? Priya's ghost.", the tagline and the Reconstruction_Label chip, shown only in the Empty_State.
+- **Spotlight**: A soft light that follows the pointer.
+- **Display_Font**: The one bundled font used for headings, with a fallback stack.
 
 ## Requirements
 
@@ -124,6 +138,57 @@ endpoints above.
 6. THE tests SHALL also prove: the input limits of Requirement 1.2; that a body containing `<img src=x onerror=alert(1)>` renders as visible text with no element created; that out-of-range `[n]` is not a button; and that no card text contains the mocked raw error text.
 7. WHEN `npm run lint`, `npm run typecheck` (`tsc --noEmit`, strict) and `npm test -- --run` are run from `frontend/` on Windows PowerShell, THEY SHALL pass, and each SHALL finish in under 60 seconds.
 
+### Requirement 7: Atmosphere
+
+**User Story:** As a team member, I want the page to feel like a friendly haunting, so that waiting and reading the record is enjoyable without making it harder to use.
+
+*Requirement 8 replaces the art and layout of criteria 7.1, 7.2, 7.5, 7.6 and 7.7, moves the Sound_Toggle of 7.9 into the Nav_Bar, and replaces 7.14 with its own flashing and animation rules. The other criteria of this requirement still apply.*
+
+#### Acceptance Criteria
+
+1. WHILE an ask request is pending, THE App SHALL show the Ouija_View in addition to the text "Summoning..." required by Requirement 1.5. The Ouija_View SHALL consist of an inline SVG board (rounded board, an arc of the letters A to Z, YES, NO, a sun, a moon and GOODBYE), a planchette that moves between letters to spell "HELLO STRANGER" in a loop, and a ghost that rises from the bottom of the view with a wobble.
+2. WHILE an ask request is pending, THE Ouija_View SHALL turn the board slowly in jerky steps with pauses, never more than 8 degrees to either side of upright.
+3. WHILE an ask request is pending, THE App SHALL show one Loading_Line below "Summoning..." and SHALL replace it with the next line of a fixed list every 2 seconds.
+4. THE text "Summoning..." SHALL stay visible and exposed to assistive technology for the whole loading state, and every Decoration SHALL be hidden from assistive technology with `aria-hidden="true"`.
+5. THE Empty_State SHALL show a larger floating ghost holding a flickering candle, over slowly drifting fog layers and a soft vignette, and SHALL show each Example_Question as a tombstone-shaped button with a short epitaph label above it. THE text and accessible name of each button SHALL remain exactly the Example_Question.
+6. WHEN an Answer_Card appears, THE App SHALL fade it in with a brief settle animation and a small ghost peeking over its top-right corner, and SHALL keep all content required by Requirement 3.
+7. THE Abstained_Card SHALL show a shrugging ghost and THE Error_Card SHALL show a ghost that has knocked over a candle, and both SHALL keep the exact texts and buttons required by Requirement 5.
+8. THE App SHALL show one Whisper_Line under the Question_Box, chosen by the current view (empty, loading, answered, abstained, error, cleared), and each Whisper_Line SHALL point to a next action.
+9. THE App SHALL provide a Sound_Toggle with the accessible name "Sound off" while sound is off and "Sound on" while sound is on, with a visible focus indicator. Sound SHALL be off when the page loads, and the on or off state SHALL be kept in memory only.
+10. THE App SHALL NOT create an AudioContext before the user activates the Sound_Toggle, SHALL NOT load any audio file, and SHALL synthesise with WebAudio only: a creak (about 1 second), a wind whoosh, a soft chime when an answer arrives, and a low thump when an error occurs, all at low gain.
+11. WHEN the page unmounts, the Sound_Toggle is turned off, or a new request settles, THE App SHALL stop every sound that is still playing.
+12. IF the browser has no AudioContext, or the user prefers reduced motion, THEN THE App SHALL play no sound, SHALL create no AudioContext, and SHALL show the Sound_Toggle disabled.
+13. WHERE the user prefers reduced motion, THE App SHALL keep the board still, SHALL NOT move the planchette, bob or drift any element, SHALL NOT animate the rising ghost, candle or fog, and SHALL play no sound.
+14. THE App SHALL NOT flash more than 3 times per second: every CSS animation SHALL have a cycle of at least 1 second.
+15. THE additions of this requirement SHALL make no network request, SHALL NOT use `localStorage`, `sessionStorage`, cookies or any other persistence, SHALL NOT add npm dependencies, and SHALL NOT use images, font files, `url()` or external hosts.
+16. THE colours added for this requirement SHALL be defined as tokens, and each text or boundary pair that uses them SHALL meet the contrast limits of Requirement 6.2.
+
+### Requirement 8: Haunted shell and navigation
+
+**User Story:** As a team member, I want a full-window haunted stage with a simple navigation bar, so that the page looks like the approved visual target and I can always find my way back.
+
+#### Acceptance Criteria
+
+1. THE App SHALL draw the sky, stars, fog and Scenery as fixed layers that cover the whole window behind the content, SHALL centre the content column with a maximum width of 1080 px, SHALL show the side Scenery (tree, gravestones, pumpkins, candles, cauldron) when the window is 1100 px wide or wider, and SHALL hide it below 1100 px.
+2. THE App SHALL show a Nav_Bar at the top of every view with a brand button that returns Home, the buttons "Home", "How it works" and "Case file", and the Sound_Toggle of Requirement 7.9.
+3. THE Pages SHALL be in-page views held in App state only: THE App SHALL NOT use URL routing, history entries or storage, and a reload SHALL return to Home.
+4. THE Nav_Bar button of the current Page SHALL have `aria-current="page"` and no other button SHALL have it, and every Nav_Bar control SHALL be operable with the keyboard and SHALL show a visible focus indicator.
+5. WHEN the user chooses Home (the brand button or the "Home" button) from any view, THE App SHALL abort any pending ask request, stop any sound, and show the Empty_State.
+6. THE "How it works" Page SHALL show four short, funny and accurate steps: the record is ingested and chunked; the question is embedded locally and similar chunks are retrieved; Claude must answer as JSON claims with exact quotes; a verifier throws away every claim whose quote is not in the evidence, and if nothing survives the ghost stays silent.
+7. THE "Case file" Page SHALL say that Priya Raman and the Ledgerline codebase are fictional, that the record holds 31 items (commits, pull requests, reviews, issues and docs), and that nothing in it is real.
+8. THE "How it works" Page and the "Case file" Page SHALL each have a "Back to the seance" button that returns to the Home Page as it was, with the current question, result and any pending request untouched.
+9. WHILE an ask request is pending, THE App SHALL show the Ouija board with a planchette that slides between letters and a board that creaks, one or two Risers rising from the bottom of the window (one with a speech bubble), and one Loading_Line that rotates every 2 seconds, and THE text "Summoning..." of Requirement 1.5 SHALL stay visible and exposed to assistive technology.
+10. THE App SHALL show at most 3 ghost Floaters and 2 bat Floaters at a time, drifting across the window at random heights, SHALL spawn a new one after a random delay between 6 and 14 seconds, SHALL NOT spawn while the document is hidden, and SHALL NOT show any Floater when the user prefers reduced motion (the Scenery stays, without motion).
+11. THE Example_Questions of Requirement 2.2 SHALL be shown as tombstone-shaped buttons with a short epitaph label above the text, and THE text and accessible name of each button SHALL stay exactly the Example_Question.
+12. THE Answer_Card SHALL have a cobweb in its corner and two peeking ghosts, and its answer lines SHALL fade in one after another (all at once under reduced motion); THE Abstained_Card SHALL show a shrugging (winking) ghost; THE Error_Card SHALL show a ghost next to a toppled candle; and every fixed string of Requirements 3 and 5 SHALL stay exactly as written.
+13. THE Spotlight SHALL follow the pointer by updating CSS custom properties at most once per animation frame, without any React state update, and SHALL stay still under reduced motion.
+14. THE App SHALL use one bundled Display_Font for headings, imported from `main.tsx` as a JavaScript import (never a CSS `@import` and never a remote URL), SHALL keep a fallback stack, SHALL keep body text in system fonts, and SHALL name the font and its license in `frontend/THIRD_PARTY.md`. IF the font package, its license or its woff2 files cannot be verified, THEN the App SHALL use the fallback stack only.
+15. THE App SHALL show exactly one Reconstruction_Label in every view: the chip inside the Hero in the Empty_State, and a footer line in every other view.
+16. THE Hero SHALL appear only in the Empty_State; THE other views SHALL show the compact question box under the Nav_Bar; and every view SHALL have exactly one `h1`.
+17. THE Backdrop and every other Decoration SHALL be `aria-hidden`, SHALL ignore the pointer (`pointer-events: none`), SHALL NOT receive keyboard focus, and SHALL NOT cover or block any control.
+18. THE additions of this requirement SHALL make no network request beyond the two endpoints, SHALL NOT use storage or `console`, SHALL NOT flash more than 3 times per second, SHALL animate only `transform` and `opacity`, and SHALL build to less than 320 KB of JavaScript and less than 60 KB of CSS (font files excluded).
+19. THE decorative colours of the art kit and the Backdrop SHALL live as literals in the kit files, and every text, border and focus colour SHALL be a token in `tokens.css` whose pairs meet the limits of Requirement 6.2.
+
 ## Traceability
 
 | Requirement | Verified by |
@@ -137,6 +202,26 @@ endpoints above.
 | 6.1 | Keyboard-only tests (Tab, Enter, Escape) and role/name queries; contrast checked by manual review of the theme tokens, listed as a risk below |
 | 6.2-6.4 | Theme tokens file review; grep for `http://`, `https://` and key-like strings in `frontend/src`; config review |
 | 6.5-6.7 | The test suite itself and the three PowerShell commands |
+| 7.1-7.4 | Loading_State and OuijaBoard tests: aria-hidden decorations, "Summoning..." found by text, planchette spelling, line rotation with fake timers |
+| 7.5-7.7 | EmptyState, AnswerCard and card tests: aria-hidden ghosts, tombstone button names, epitaphs hidden |
+| 7.8 | App test: Whisper_Line per view |
+| 7.9-7.12 | Sound controller tests with a fake AudioContext class; App tests for the toggle (default off, no context until activated, stop on unmount, disabled when unsupported or reduced motion) |
+| 7.13-7.14 | styles.css tests: reduced-motion block, every animation duration at least 1 second; matchMedia tests for the planchette |
+| 7.15 | Hygiene test (no console, storage, hosts, `url()`); test that `package.json` dependencies are unchanged |
+| 7.16 | Contrast test over the new tokens |
+| 8.1 | CSS tests (fixed layers, 1080 px column, 1100 px breakpoint); Backdrop component tests |
+| 8.2-8.5 | NavBar and App navigation tests (Home resets and aborts, aria-current, keyboard) |
+| 8.6-8.8 | HowItWorks and CaseFile tests; App test for Back |
+| 8.9 | Loading view tests (aria-hidden, "Summoning..." by text, joke rotation under fake timers) |
+| 8.10 | Floaters tests (caps, delay 6000 to 14000 ms, hidden document, reduced motion, timer cleanup); `nextSpawn` unit tests |
+| 8.11 | Tombstone tests (button text and accessible name unchanged, epitaph hidden) |
+| 8.12 | AnswerCard, AbstainedCard and ErrorCard tests; line splitting unit test |
+| 8.13 | Spotlight hook tests (one update per frame, none under reduced motion) |
+| 8.14 | Font tests (import in `main.tsx`, no `@import`, fallback stack, `THIRD_PARTY.md`, dependency list) |
+| 8.15, 8.16 | App tests (one label and one `h1` per view) |
+| 8.17 | Tests that every SVG sits inside an `aria-hidden` element and that decorative layers have no focusable child; CSS test for `pointer-events: none` |
+| 8.18 | Hygiene test; CSS tests (keyframe properties, flash rate, reduced-motion block); `npm run build` sizes |
+| 8.19 | Contrast test over the merged tokens; CSS test that `styles.css` has no colour literal |
 
 ## Risks and Open Questions
 

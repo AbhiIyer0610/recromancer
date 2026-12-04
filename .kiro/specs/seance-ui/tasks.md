@@ -229,7 +229,11 @@
 
 ### Group 4: Theme, copy review and hygiene checks
 
-- [ ] 10. Dark theme, ghost header art and copy pass
+- [x] 10. Dark theme, ghost header art and copy pass
+  - Notes: `npm run build` took 1.6 s and wrote `dist/` (3 files). No browser is available to the
+    agent, so the 1280x720 layout was reasoned from the CSS, not seen; Task 12 covers the look. The
+    token set gained `--button-border`, `--primary-bg` and `--primary-text` (design Open Question
+    16).
   - Requirements: 6.1, 6.2, 6.3, 2.1
   - Create `src/theme/tokens.css` (hex colours only, all tokens named in the design), `styles.css`
     (system fonts, layout, card, badge, `mark`, visible `:focus-visible` outline, reduced-motion
@@ -240,7 +244,13 @@
   - Expected: all three exit 0; `npm run build` (run once, one command) finishes under 60 s and
     writes `dist/` (the folder is ignored by git).
 
-- [ ] 11. Contrast test, hygiene test and final checks
+- [x] 11. Contrast test, hygiene test and final checks
+  - Notes (2026-12-03): the first test run read `tokens.css?raw` as an empty string because Vitest
+    blanks CSS by default; fixed with `test.css.include` (design Open Question 18). The `dist`
+    check used a match-listing command instead of `-List`, because the minified bundle is one huge
+    line. Final timings: lint 6.3 s, typecheck 2.6 s, test 9.3 s; 303 tests in 14 files. Both
+    source searches printed nothing (27 files scanned). The only `https?://` strings in `dist`
+    are React's error-page base and XML namespace identifiers; no host is called.
   - Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.7, 1.7, 4.5
   - Create `src/theme/contrast.ts` and `contrast.test.ts` (function checks and every pair in the
     design table at the stated limits; failure when a token is missing or not 6-digit hex). Adjust
@@ -258,6 +268,179 @@
   - Tick every box in this file only when its own checks passed.
   - Expected: all three standard commands exit 0, each under 60 s; the two source searches print
     nothing; every `dist` hit is explained; `design.md` mapping rows all have a passing test.
+
+### Group 5: Spooky polish (Requirement 7)
+
+Same rules as above. Run Task 12 last, after this group. No new npm dependencies, no files outside
+`frontend/` and `.kiro/specs/seance-ui/`, no console, storage, hosts, images, fonts or `url()`.
+
+- [x] 13. Foundations: tokens, copy, reduced-motion hook, atmosphere layer, Whisper_Line
+  - Requirements: 7.4, 7.8, 7.13, 7.15, 7.16
+  - Add tokens `--amber`, `--board-bg`, `--board-text`, `--fog`, `--tombstone-bg` and extend
+    `contrast.test.ts` with the pairs in `design.md` (including a check that amber is not the
+    accent). Add `copy.loadingLines`, `copy.whispers`, `copy.epitaphs`, `copy.soundOn`,
+    `copy.soundOff`, `copy.soundUnavailable`. Create `src/motion.ts`
+    (`prefersReducedMotion`, `usePrefersReducedMotion` with `useSyncExternalStore`),
+    `Atmosphere.tsx` (fog layers and vignette, `aria-hidden`), `WhisperRow.tsx` (line only for
+    now), and wire them into `App.tsx` and `styles.css`.
+  - Tests: `motion.test.ts` (no `matchMedia` gives false; a stub gives true and reacts to a change
+    event); `App.test.tsx` (Whisper_Line text per view: empty, loading, answered, abstained, error,
+    cleared; atmosphere layer is `aria-hidden` and has no role); contrast pairs.
+  - Run the standard checks.
+  - Expected: all three exit 0.
+
+- [x] 14. Ouija loading view
+  - Requirements: 7.1, 7.2, 7.3, 7.4, 7.13
+  - Create `components/ouija.ts`, `OuijaBoard.tsx`, a `RisingGhost` in `Ghosts.tsx`, and rewrite
+    `LoadingState.tsx` as in `design.md`. Add the stage, creak, rise and planchette CSS.
+  - Tests: `OuijaBoard.test.tsx` and `LoadingState.test.tsx` (design table rows 7.1 to 7.4, 7.13),
+    and an `App.test.tsx` check that the pending view still shows "Summoning..." by text.
+  - Run the standard checks.
+  - Expected: all three exit 0.
+
+- [x] 15. Ghost art for the empty, answer, abstained and error views
+  - Requirements: 7.4, 7.5, 7.6, 7.7
+  - Add `CandleGhost`, `PeekingGhost`, `ShrugGhost`, `KnockedCandleGhost` to `Ghosts.tsx`; rebuild
+    `EmptyState.tsx` (hero, tombstone list with epitaphs), add the ghosts and the `settle` class to
+    `AnswerCard`, `AbstainedCard` and `ErrorCard`; add the CSS. Keep every fixed string.
+  - Tests: update `EmptyState.test.tsx`, `AnswerCard.test.tsx`, `AbstainedCard.test.tsx` and
+    `App.test.tsx` as in `design.md`. All existing tests must still pass unchanged in meaning.
+  - Run the standard checks.
+  - Expected: all three exit 0.
+
+- [x] 16. Sound
+  - Requirements: 7.9, 7.10, 7.11, 7.12, 7.13, 7.15
+  - Create `audio/sound.ts`, `test/fakeAudio.ts`, `SoundToggle.tsx`; wire the controller into
+    `App` and `WhisperRow`; add an ESLint `no-restricted-imports` override so `src/audio/**` and
+    `src/motion.ts` import nothing from `components`, `api` or `App`.
+  - Tests: `sound.test.ts` and the App toggle tests listed in `design.md` (rows 7.9 to 7.12),
+    using a fake `AudioContext` class and no real audio.
+  - Run the standard checks.
+  - Expected: all three exit 0.
+  - Notes: the toggle is placed in the whisper row for now; Task 21 moves it into the Nav_Bar
+    (Requirement 8.2). The App sound tests are in `App.sound.test.tsx`.
+
+17. (Superseded.) The final polish checks of Requirement 7 are folded into Task 25, because
+    Requirement 8 replaces the stylesheet, the loading view and the animation rules they checked.
+### Group 6: Haunted shell (Requirement 8)
+
+Same rules as above, plus: the only new npm dependency is `@fontsource/creepster`. Decorative colours
+stay in the kit files; `styles.css` has no colour literal. Run Task 12 last.
+
+- [x] 18. Display font: verify, add, import, document
+  - Notes: verified `@fontsource/creepster` 5.3.0, OFL-1.1, `files/creepster-latin-400-normal.woff2`
+    (28.1 kB) and `latin-400.css` (270 B) with `npm view` and `npm pack --dry-run`; installed
+    exactly. The `LICENSE` copyright line is Font Diner, Inc.
+  - Requirements: 8.14
+  - Verify with `npm view @fontsource/creepster version license` and
+    `npm pack @fontsource/creepster@<version> --dry-run` that the package exists, is OFL-1.1 and
+    ships woff2 files and `latin-400.css`. If any check fails, skip the rest of this task, keep the
+    fallback stack and say so.
+  - `npm install --save-exact @fontsource/creepster@<version> --no-audit --no-fund`. Add
+    `import "@fontsource/creepster/latin-400.css";` to `main.tsx`. Write `frontend/THIRD_PARTY.md`
+    with the package, version, license and the copyright line copied from the package `LICENSE`.
+  - Tests: `font.test.ts` (import in `main.tsx` as a JavaScript import, no `@import` or `http` in
+    any source CSS, `--display` fallback stack, `THIRD_PARTY.md` names Creepster and the license,
+    `package.json` lists the package).
+  - Run the standard checks.
+  - Expected: all three exit 0.
+
+- [x] 19. Tokens, stylesheet and CSS tests
+  - Notes: the contrast test found three values below the limit and they were changed (design
+    Open Question 35): `--stone-edge` is #a8a2d0 (2.72 against the tombstone top at #8f89bb),
+    disabled tombstone text is `--ink` instead of `--muted` (4.28), and the earlier ones.
+    `--bubble-bg` was dropped: the speech bubble colours are literals in the kit.
+  - Requirements: 8.1, 8.17, 8.18, 8.19
+  - Edit the kit: remove the `:root` block of `halloween.css`; change its `.rail` breakpoint to
+    `max-width: 1099.98px`. Rewrite `tokens.css` (merged, hex only) and `styles.css` (shell, nav,
+    hero, ask form, tombstones, stage, cards, citations, source panel, panels, line fade, sail
+    keyframes, focus, `visually-hidden`, tokens only). Import `halloween.css` in `main.tsx` before
+    `styles.css`.
+  - Tests: rewrite `contrast.test.ts` for the merged tokens (pairs in `design.md`); `css.test.ts`
+    (no colour literal in `styles.css`; every `var()` defined; kit breakpoint; `.shell` max width;
+    keyframes in both files change only `transform` and `opacity`; no animation cycle shorter than
+    334 ms; reduced-motion block; `pointer-events: none` on the Backdrop, Scenery, Floaters and
+    Risers; `:focus-visible` rule; no `outline: none`).
+  - Run the standard checks.
+  - Expected: all three exit 0.
+
+- [x] 20. Backdrop, Scenery, Spotlight and Floaters
+  - Notes: the pure module is `floaterRules.ts` (Windows file-name case clash, design Open Question
+    49). `Backdrop` owns the spotlight hook and reads reduced motion itself.
+  - Requirements: 8.1, 8.10, 8.13, 8.17, 8.18
+  - Create `Backdrop.tsx`, `Scenery.tsx`, `spotlight.ts`, `floaterRules.ts`, `Floaters.tsx`; delete
+    `Atmosphere.tsx`. Mount them in `App` (the rest of `App` is rewritten in Task 21).
+  - Tests: `floaterRules.test.ts`, `Floaters.test.tsx`, `spotlight.test.tsx`, `Backdrop.test.tsx` (as in
+    `design.md`).
+  - Run the standard checks.
+  - Expected: all three exit 0.
+
+- [x] 21. Nav_Bar, Pages and navigation state
+  - Notes: `Header.tsx` and `GhostHeader.tsx` were deleted here. Until Task 22 every Home view,
+    including the Empty_State, has the visually hidden `h1`. The keyboard test now tabs through the
+    four nav buttons before the question input. A late response from a request that Home already
+    aborted no longer clears the pending flag of a newer request.
+  - Requirements: 8.2 to 8.8, 8.15, 8.16
+  - Create `NavBar.tsx`, `PanelFrame.tsx`, `HowItWorks.tsx`, `CaseFile.tsx`; add `page` state,
+    `goHome()` (abort, reset `pending`, stop sound), the footer label and the hidden `h1` to `App`;
+    move the Sound_Toggle into the Nav_Bar; add the copy.
+  - Tests: `NavBar.test.tsx`, `HowItWorks.test.tsx`, `CaseFile.test.tsx`, `App.nav.test.tsx`
+    (Home resets and aborts, panels open and Back works, `aria-current`, keyboard, one label and one
+    `h1` in the how and case views). Update `App.sound.test.tsx` if needed.
+  - Run the standard checks.
+  - Expected: all three exit 0.
+
+- [x] 22. Home page: Hero, tombstones, question box and Ouija loading
+  - Notes: the epitaphs are the preview's ("R.I.P. Redis", "Keys of Fate", "Currency Curse",
+    "Ghost of Kafka"); the earlier epitaphs and the `intro` copy were dropped. `Ghosts.tsx` keeps
+    only the three card ghosts until Task 23 replaces them with the kit.
+  - Requirements: 8.9, 8.11, 8.15, 8.16, 8.17
+  - Create `Hero.tsx`, `TombstoneButton.tsx`, `OuijaLoading.tsx`; restyle `QuestionBox` markup to the
+    preview (`.ask`, `.field`, `.count`, `.primary`); `EmptyState` renders the stones; delete
+    `Header.tsx`, `GhostHeader.tsx`, `Ghosts.tsx`, my `OuijaBoard.tsx`, `ouija.ts`,
+    `LoadingState.tsx` and their tests; update copy (epitaphs, examples heading, riser bubble).
+  - Tests: `Hero.test.tsx`, `EmptyState.test.tsx`, `OuijaLoading.test.tsx`, `QuestionBox.test.tsx`
+    (updated), App tests for the Empty_State and loading views.
+  - Run the standard checks.
+  - Expected: all three exit 0.
+
+- [x] 23. Cards: answer, citations, source, abstained, error
+  - Notes: `Ghosts.tsx` is deleted; the cards use the kit (`Cobweb`, `Ghost`, `GhostBoo`,
+    `GhostWink`, `Candle`). The `SourcePanel` markup is unchanged; it is restyled by `styles.css`.
+    The citation number is now a hidden seal; the list numbering and the button names carry it.
+  - Requirements: 8.12, 8.17
+  - Create `text/lines.ts`; rebuild `AnswerCard` (cobweb, two peeking ghosts, fading lines),
+    `CitationList` (seal, meta, quote), restyle `SourcePanel`, `AbstainedCard` (`GhostWink`) and
+    `ErrorCard` (`Ghost` and a rotated `Candle`). Keep every fixed string.
+  - Tests: `lines.test.ts`, and updates to `AnswerCard.test.tsx`, `SourcePanel.test.tsx`,
+    `AbstainedCard.test.tsx` and `App.test.tsx`.
+  - Run the standard checks.
+  - Expected: all three exit 0.
+
+- [x] 24. Update shared tests and remove what Requirement 8 replaced
+  - Notes: added `copy.test.ts` (fixed strings, ASCII only), `App.decor.test.tsx` (no focusable
+    element inside any aria-hidden element, in every view and after floaters appear) and two
+    hygiene checks (the kit files are scanned and clean; no image or font file is referenced).
+  - Requirements: 8.17, 8.18, 8.19
+  - Update `hygiene.test.ts` (it must still reject `url(`, `@import` and any host; the kit files
+    pass), `copy` checks, `examples.test.ts` and `App.test.tsx` expectations that changed
+    deliberately. Check that no file still imports a deleted component.
+  - Run the standard checks.
+  - Expected: all three exit 0.
+
+- [x] 25. Final checks and bundle size
+  - Notes (2026-12-03): lint 4.3 s, typecheck 2.1 s, test 9.8 s (528 tests in 31 files), build 1.0 s.
+    Built JavaScript 263.8 KB (270.10 kB), CSS 18.5 KB (18.99 kB), plus two Creepster font files
+    (woff2 27.5 KB, woff 31.9 KB). Source greps: 43 files, no hit for HTML injection, hosts,
+    console, storage, key-like strings, secret assignments, url(, @import or @font-face. In the
+    built JavaScript the only hosts are React's error-page base and XML namespace identifiers, and the
+    six console.error calls are inside React's own code.
+  - Requirements: 8.14, 8.18, 8.19
+  - Add `package.test.ts` (dependencies are react, react-dom and `@fontsource/creepster`;
+    devDependencies are the pinned list). Run the two PowerShell source greps from Task 11 and
+    `npm run build` once. Time lint, typecheck and test.
+  - Record the JavaScript and CSS sizes. JavaScript under 320 KB, CSS under 60 KB.
+  - Expected: all three exit 0; both greps print nothing; the sizes are within budget.
 
 ### Final task (MANUAL)
 

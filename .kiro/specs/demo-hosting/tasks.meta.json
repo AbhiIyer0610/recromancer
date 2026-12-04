@@ -1,0 +1,113 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Repo hygiene and Env_Example (check L6)": [
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796376987013
+      },
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796377068053
+      }
+    ],
+    "2. Compose file and its checks (L1, L2)": [
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796377072898
+      },
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796377171635
+      }
+    ],
+    "3. Web image files and build (R5, R6, R10)": [
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796377172143
+      },
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796377448731
+      }
+    ],
+    "4. Web behavior check L3 with a stub api (R1, R2, R3, R11)": [
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796377448975
+      },
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796377551163
+      }
+    ],
+    "5. API image files and build (L4; R7, R8)": [
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796377551420
+      },
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796378014857
+      }
+    ],
+    "6. API image checks and entrypoint fail paths (L5, L7)": [
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796378015421
+      },
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796378121498
+      }
+    ],
+    "7. Full local stack with dummy values (L8)": [
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796378122021
+      },
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796378530879
+      }
+    ],
+    "8. Operator guide docs/DEPLOY.md (check L9)": [
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796378530935
+      },
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796378676306
+      }
+    ],
+    "9. Final audit of files and checks": [
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796378676478
+      },
+      {
+        "executionId": "99b370af-4f82-4ed3-b49b-7c4dc5cf391e",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796378758269
+      }
+    ]
+  }
+}
