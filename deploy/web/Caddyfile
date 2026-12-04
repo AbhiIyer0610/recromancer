@@ -1,0 +1,37 @@
+{
+	admin off
+}
+
+{$DEMO_HOST} {
+	basic_auth {
+		judge {$BASIC_AUTH_HASH}
+	}
+
+	handle /api/ask {
+		request_body {
+			max_size 8192
+		}
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	@api path /api /api/* /healthz /readyz
+	handle @api {
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		root * /srv
+		encode zstd gzip
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+http://:8081 {
+	bind 127.0.0.1
+	respond "ok" 200
+}

@@ -1,0 +1,66 @@
+name: recromancer-demo
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    mem_limit: 768m
+    environment:
+      POSTGRES_USER: recromancer
+      POSTGRES_DB: recromancer
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U recromancer -d recromancer"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  api:
+    build:
+      context: ../backend
+    restart: unless-stopped
+    mem_limit: 2048m
+    environment:
+      RECROMANCER_DATABASE_URL: postgresql://recromancer:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/recromancer
+      RECROMANCER_ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY is required}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as u; [u.urlopen('http://127.0.0.1:8000/' + p, timeout=4).read() for p in ('healthz', 'readyz')]"
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 150s
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web/Dockerfile
+    restart: unless-stopped
+    mem_limit: 256m
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DEMO_HOST: ${DEMO_HOST:?DEMO_HOST is required}
+      BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:?BASIC_AUTH_HASH is required}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
