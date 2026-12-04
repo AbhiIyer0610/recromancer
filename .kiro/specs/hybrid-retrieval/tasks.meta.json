@@ -60,6 +60,78 @@
         "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
         "timestamp": 1796382980005
       }
+    ],
+    "1.6 Add the mode branch to the AskService with the gate properties and log field": [
+      {
+        "executionId": "2020c8fb-bc5c-48bb-b36c-db2e30ff2ad8",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796389255300
+      },
+      {
+        "executionId": "2020c8fb-bc5c-48bb-b36c-db2e30ff2ad8",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796389996236
+      }
+    ],
+    "1.7 Wire the mode through the bootstrap and update the docs": [
+      {
+        "executionId": "2020c8fb-bc5c-48bb-b36c-db2e30ff2ad8",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796390002518
+      },
+      {
+        "executionId": "2020c8fb-bc5c-48bb-b36c-db2e30ff2ad8",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796390146278
+      }
+    ],
+    "1.8 Add the four Lexical_Questions and extend the golden file test": [
+      {
+        "executionId": "2020c8fb-bc5c-48bb-b36c-db2e30ff2ad8",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796390146570
+      },
+      {
+        "executionId": "2020c8fb-bc5c-48bb-b36c-db2e30ff2ad8",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796390467407
+      }
+    ],
+    "1.9 Add `--mode vector|hybrid|both` and the gate to the eval script": [
+      {
+        "executionId": "2020c8fb-bc5c-48bb-b36c-db2e30ff2ad8",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796390468294
+      },
+      {
+        "executionId": "2020c8fb-bc5c-48bb-b36c-db2e30ff2ad8",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796390984439
+      }
+    ],
+    "1.10 Correct the grounded-chat floor default to 0.60 (documents only)": [
+      {
+        "executionId": "2020c8fb-bc5c-48bb-b36c-db2e30ff2ad8",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796390985097
+      },
+      {
+        "executionId": "2020c8fb-bc5c-48bb-b36c-db2e30ff2ad8",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796391207919
+      }
+    ],
+    "1.11 Full gate": [
+      {
+        "executionId": "2020c8fb-bc5c-48bb-b36c-db2e30ff2ad8",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796391208413
+      },
+      {
+        "executionId": "2020c8fb-bc5c-48bb-b36c-db2e30ff2ad8",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796391750761
+      }
     ]
   }
 }

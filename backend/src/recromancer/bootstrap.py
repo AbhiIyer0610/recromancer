@@ -204,6 +204,9 @@ def build_ask_service(
         similarity_floor=settings.similarity_floor,
         max_tokens=settings.anthropic_max_tokens,
         clock=clock,
+        retrieval_mode=settings.retrieval_mode,
+        retrieval_list_size=settings.retrieval_list_size,
+        trigram_threshold=settings.trigram_threshold,
     )
 
 

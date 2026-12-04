@@ -181,6 +181,95 @@ def test_build_app_passes_chat_wiring_to_create_app(
     assert captured["chat_bundle_id"] == "other"
 
 
+def test_default_mode_is_vector_in_built_service() -> None:
+    settings = make_settings()
+    service = bootstrap.build_ask_service(
+        settings,
+        store=FakeEvidenceStore(),
+        embedder=FakeEmbedder(),
+        chat_model=bootstrap.build_chat_model(settings, clock=FakeClock()),
+        clock=FakeClock(),
+    )
+    assert service._mode == "vector"
+    assert service._list_size == settings.retrieval_list_size == 20
+    assert service._trigram_threshold == settings.trigram_threshold == 0.3
+
+
+def test_hybrid_settings_reach_the_built_service() -> None:
+    settings = make_settings(
+        RECROMANCER_RETRIEVAL_MODE="hybrid",
+        RECROMANCER_RETRIEVAL_LIST_SIZE="35",
+        RECROMANCER_TRIGRAM_THRESHOLD="0.45",
+    )
+    service = bootstrap.build_ask_service(
+        settings,
+        store=FakeEvidenceStore(),
+        embedder=FakeEmbedder(),
+        chat_model=bootstrap.build_chat_model(settings, clock=FakeClock()),
+        clock=FakeClock(),
+    )
+    assert service._mode == "hybrid"
+    assert service._list_size == 35
+    assert service._trigram_threshold == 0.45
+
+
+@pytest.mark.parametrize("mode", ["vector", "hybrid"])
+def test_build_app_wires_the_real_store_in_both_modes(
+    no_connect: list[ConnectionPool],
+    monkeypatch: pytest.MonkeyPatch,
+    mode: str,
+) -> None:
+    captured: dict[str, object] = {}
+
+    def spy(**kwargs: object) -> object:
+        captured.update(kwargs)
+        return create_app(**kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("recromancer.bootstrap.create_app", spy)
+    bootstrap.build_app(
+        make_settings(RECROMANCER_RETRIEVAL_MODE=mode), clock=FakeClock()
+    )
+    service = captured["ask_service"]
+    assert isinstance(service, AskService)
+    assert service._mode == mode
+    assert type(service._store) is PostgresEvidenceStore
+    assert type(captured["evidence_store"]) is PostgresEvidenceStore
+    assert service._store is captured["evidence_store"]
+    assert no_connect[0].closed  # never opened
+
+
+def _reads_retrieval_mode(tree: ast.AST) -> bool:
+    """True when the tree reads ``<expr>.retrieval_mode`` (attribute access, Load).
+
+    A parameter, a keyword argument or a string named ``retrieval_mode`` is not a
+    read of the setting, so ``AskService(retrieval_mode=...)`` is allowed.
+    """
+    return any(
+        isinstance(node, ast.Attribute)
+        and node.attr == "retrieval_mode"
+        and isinstance(node.ctx, ast.Load)
+        for node in ast.walk(tree)
+    )
+
+
+def test_only_bootstrap_and_config_read_retrieval_mode() -> None:
+    allowed = {SRC / "bootstrap.py", SRC / "config.py"}
+    offenders = [
+        str(path.relative_to(SRC))
+        for path in SRC.rglob("*.py")
+        if path not in allowed
+        and _reads_retrieval_mode(ast.parse(path.read_text(encoding="utf-8")))
+    ]
+    assert offenders == []
+    # Positive controls: the rule sees the read in bootstrap, and ignores the
+    # AskService parameter and keyword that share the name.
+    bootstrap_tree = ast.parse((SRC / "bootstrap.py").read_text(encoding="utf-8"))
+    assert _reads_retrieval_mode(bootstrap_tree)
+    ask_source = (SRC / "service" / "ask.py").read_text(encoding="utf-8")
+    assert "retrieval_mode" in ask_source
+    assert not _reads_retrieval_mode(ast.parse(ask_source))
+
+
 def test_builders_compose_real_adapter_types() -> None:
     clock = FakeClock()
     settings = make_settings(RECROMANCER_ANTHROPIC_API_KEY=SENTINEL_KEY)

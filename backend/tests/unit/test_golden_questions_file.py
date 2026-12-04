@@ -18,6 +18,7 @@ PLANTED = (
     "review-rfc-multi-currency-priya-objection",
 )
 ADVERSARIAL_PREFIX = "adversarial-"
+LEXICAL_PREFIX = "lex-"
 
 
 @pytest.fixture(scope="module")
@@ -74,6 +75,27 @@ def test_every_expected_item_exists_in_bundle(questions: list[dict[str, Any]]) -
         if i not in known
     ]
     assert missing == []
+
+
+def test_file_has_23_questions_with_four_lexical_ones(
+    questions: list[dict[str, Any]],
+) -> None:
+    assert len(questions) == 23
+    lexical = [q for q in questions if q["id"].startswith(LEXICAL_PREFIX)]
+    assert len(lexical) >= 4
+    assert all(q["expect"] == "answered" for q in lexical)
+
+
+def test_every_lexical_expected_item_exists_in_bundle(
+    questions: list[dict[str, Any]],
+) -> None:
+    bundle = read_bundle(make_fetch(ledgerline_dir()))
+    known = {item.id for item in bundle.items}
+    lexical = [q for q in questions if q["id"].startswith(LEXICAL_PREFIX)]
+    assert lexical
+    for q in lexical:
+        assert q["expected_item_ids"]
+        assert set(q["expected_item_ids"]) <= known
 
 
 @pytest.mark.parametrize("item_id", PLANTED)

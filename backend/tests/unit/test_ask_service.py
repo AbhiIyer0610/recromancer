@@ -7,12 +7,12 @@ import json
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
 from recromancer.domain.errors import ErrorCode, RecromancerError
-from recromancer.domain.evidence import Chunk, ScoredChunk, SourceLocator
+from recromancer.domain.evidence import Chunk, HybridResult, ScoredChunk, SourceLocator
 from recromancer.grounding.verifier import normalise_whitespace
 from recromancer.ingest.bundle import read_bundle
 from recromancer.ingest.chunking import (
@@ -38,6 +38,7 @@ LOG_FIELDS = {
     "verified",
     "status",
     "model_id",
+    "retrieval_mode",
     "elapsed_ms",
 }
 STANDARD_KEYS = {"timestamp", "level", "logger", "message"}
@@ -92,6 +93,35 @@ class ListStore(FakeEvidenceStore):
         return list(self.result)
 
 
+class HybridStore(ListStore):
+    """Returns a fixed `HybridResult` from `search_hybrid`; records its arguments."""
+
+    def __init__(
+        self,
+        result: HybridResult,
+        vector_result: Sequence[ScoredChunk] = (),
+    ) -> None:
+        super().__init__(vector_result)
+        self.hybrid_result = result
+        self.hybrid_calls: list[tuple[Any, ...]] = []
+
+    async def search_hybrid(
+        self,
+        vector: Sequence[float],
+        query_text: str,
+        k: int,
+        bundle_id: str,
+        embedding_model: str,
+        list_size: int,
+        trigram_threshold: float,
+    ) -> HybridResult:
+        self.hybrid_calls.append(
+            (len(vector), query_text, k, bundle_id, embedding_model)
+            + (list_size, trigram_threshold)
+        )
+        return self.hybrid_result
+
+
 class RaisingEmbedder(FakeEmbedder):
     def __init__(self, error: Exception) -> None:
         super().__init__()
@@ -129,8 +159,14 @@ def make_service(
     k: int = 8,
     floor: float = 0.0,
     clock: FakeClock | None = None,
+    mode: Literal["vector", "hybrid"] = "vector",
+    list_size: int = 20,
+    threshold: float = 0.3,
 ) -> AskService:
     return AskService(
+        retrieval_mode=mode,
+        retrieval_list_size=list_size,
+        trigram_threshold=threshold,
         embedder=embedder or FakeEmbedder(),
         store=store,
         chat_model=chat,
@@ -409,6 +445,7 @@ async def test_one_info_record_with_exact_fields_for_each_outcome(
         "answered",
         5,
     )
+    assert {r["retrieval_mode"] for r in records} == {"vector"}
     assert (first["retrieved"], first["claims"], first["verified"]) == (1, 1, 1)
     assert first["elapsed_ms"] == 500 and first["model_id"] == "fake-chat-v1"
     assert (second["status"], second["claims"], second["verified"]) == (
@@ -518,3 +555,125 @@ async def test_empty_claims_abstains_on_ledgerline() -> None:
     )
     assert result.status == "abstained" and result.citations == ()
     assert len(chat.calls) == 1
+
+
+# --- hybrid mode (requirements 4.2 to 4.8) --------------------------------------
+
+LEXICAL_TEXT = "Idempotency-Key header is required on every settlement request."
+FLOOR = 0.5
+
+
+def hybrid_store(best: float | None, *chunks: ScoredChunk) -> HybridStore:
+    return HybridStore(HybridResult(tuple(chunks), best))
+
+
+async def test_hybrid_wiring_passes_arguments_to_search_hybrid() -> None:
+    store = hybrid_store(0.9, scored("a", TEXT_A, 0.9))
+    chat = FakeChatModel(['{"claims":[]}'])
+    service = make_service(
+        store=store,
+        chat=chat,
+        k=7,
+        floor=FLOOR,
+        mode="hybrid",
+        list_size=33,
+        threshold=0.4,
+    )
+    await service.ask("the question", request_id="r")
+    assert store.hybrid_calls == [
+        (384, "the question", 7, BUNDLE, "fake-embed-v1", 33, 0.4)
+    ]
+    assert store.search_calls == 0
+
+
+async def test_hybrid_lexical_only_rescue_abstains_without_calling_model() -> None:
+    perfect = scored("lex", LEXICAL_TEXT, 1.0)
+    store = hybrid_store(FLOOR - 0.01, perfect)
+    chat = FakeChatModel(["{}"])
+    result = await make_service(store=store, chat=chat, floor=FLOOR, mode="hybrid").ask(
+        LEXICAL_TEXT, request_id="r"
+    )
+    assert result == AskResult("abstained", ABSTENTION_MESSAGE, ())
+    assert chat.calls == []
+
+
+async def test_hybrid_best_similarity_equal_to_floor_passes() -> None:
+    store = hybrid_store(FLOOR, scored("a", TEXT_A, FLOOR))
+    chat = FakeChatModel([claims_json(("s", "a", quote_of(TEXT_A)))])
+    result = await make_service(store=store, chat=chat, floor=FLOOR, mode="hybrid").ask(
+        "q", request_id="r"
+    )
+    assert result.status == "answered"
+    assert len(chat.calls) == 1
+
+
+async def test_hybrid_none_best_abstains_without_calling_model() -> None:
+    store = hybrid_store(None)
+    chat = FakeChatModel(["{}"])
+    result = await make_service(store=store, chat=chat, floor=FLOOR, mode="hybrid").ask(
+        "q", request_id="r"
+    )
+    assert result == AskResult("abstained", ABSTENTION_MESSAGE, ())
+    assert chat.calls == []
+
+
+async def test_hybrid_keeps_low_similarity_hit_in_fused_order() -> None:
+    fused = (
+        scored("z", TEXT_A, 0.6),
+        scored("lex", LEXICAL_TEXT, 0.1),  # Lexical_Only_Hit below the floor
+        scored("b", TEXT_B, 0.9),
+    )
+    store = hybrid_store(0.9, *fused)
+    chat = FakeChatModel(['{"claims":[]}'])
+    await make_service(store=store, chat=chat, floor=FLOOR, mode="hybrid").ask(
+        "q", request_id="r"
+    )
+    user = chat.calls[0][1]
+    positions = [user.index(f'chunk_id="{c}"') for c in ("z", "lex", "b")]
+    assert positions == sorted(positions)
+
+
+async def test_vector_mode_ignores_hybrid_and_matches_pre_spec_behaviour() -> None:
+    store = HybridStore(
+        HybridResult((scored("h", TEXT_B, 1.0),), 1.0),
+        vector_result=[scored("a", TEXT_A, 0.5), scored("d", TEXT_A, 0.2)],
+    )
+    chat = FakeChatModel([claims_json(("s", "a", quote_of(TEXT_A)))])
+    result = await make_service(store=store, chat=chat, floor=FLOOR).ask(
+        "q", request_id="r"
+    )
+    user = chat.calls[0][1]
+    assert 'chunk_id="a"' in user
+    assert 'chunk_id="d"' not in user and 'chunk_id="h"' not in user
+    assert store.search_calls == 1 and store.hybrid_calls == []
+    assert result.status == "answered"
+
+
+async def test_hybrid_log_record_has_mode_and_no_question_text(
+    log_stream: io.StringIO,
+) -> None:
+    secret = "zebra-sentinel-question"
+    store = hybrid_store(0.9, scored("a", TEXT_A, 0.9))
+    chat = FakeChatModel([claims_json(("s", "a", quote_of(TEXT_A)))])
+    await make_service(store=store, chat=chat, floor=FLOOR, mode="hybrid").ask(
+        secret, request_id="r"
+    )
+    (record,) = log_records(log_stream)
+    assert set(record) - STANDARD_KEYS == LOG_FIELDS
+    assert record["retrieval_mode"] == "hybrid"
+    assert secret not in log_stream.getvalue()
+
+
+async def test_question_text_reaches_only_embedder_chat_model_and_hybrid_query(
+    log_stream: io.StringIO,
+) -> None:
+    secret = "zebra-sentinel-question"
+    store = hybrid_store(0.9, scored("a", TEXT_A, 0.9))
+    chat = FakeChatModel(['{"claims":[]}'])
+    await make_service(store=store, chat=chat, floor=FLOOR, mode="hybrid").ask(
+        secret, request_id="r"
+    )
+    (call,) = store.hybrid_calls
+    assert [a for a in call if isinstance(a, str) and secret in a] == [secret]
+    assert secret in chat.calls[0][1] and secret not in chat.calls[0][0]
+    assert secret not in log_stream.getvalue()

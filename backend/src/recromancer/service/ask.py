@@ -156,7 +156,13 @@ class AskService:
         similarity_floor: float,
         max_tokens: int,
         clock: Clock,
+        retrieval_mode: Literal["vector", "hybrid"] = "vector",
+        retrieval_list_size: int = 20,
+        trigram_threshold: float = 0.3,
     ) -> None:
+        self._mode = retrieval_mode
+        self._list_size = retrieval_list_size
+        self._trigram_threshold = trigram_threshold
         self._embedder = embedder
         self._store = store
         self._chat_model = chat_model
@@ -174,16 +180,35 @@ class AskService:
         failure_kind: str | None = None
         try:
             vectors = await _stage("embed", self._embedder.embed([question]))
-            scored = await _stage(
-                "search",
-                self._store.search(
-                    vectors[0], self._k, self._bundle_id, self._embedder.model_id
-                ),
-            )
-            retrieved = sorted(
-                (s for s in scored if s.similarity >= self._floor),
-                key=lambda s: (-s.similarity, s.chunk.chunk_id),
-            )[: self._k]
+            if self._mode == "vector":
+                scored = await _stage(
+                    "search",
+                    self._store.search(
+                        vectors[0], self._k, self._bundle_id, self._embedder.model_id
+                    ),
+                )
+                retrieved = sorted(
+                    (s for s in scored if s.similarity >= self._floor),
+                    key=lambda s: (-s.similarity, s.chunk.chunk_id),
+                )[: self._k]
+            else:
+                result = await _stage(
+                    "search",
+                    self._store.search_hybrid(
+                        vectors[0],
+                        question,
+                        self._k,
+                        self._bundle_id,
+                        self._embedder.model_id,
+                        self._list_size,
+                        self._trigram_threshold,
+                    ),
+                )
+                best = result.best_vector_similarity
+                if best is None or best < self._floor:
+                    status = "abstained"
+                    return AskResult("abstained", ABSTENTION_MESSAGE, ())
+                retrieved = list(result.chunks)
             retrieved_count = len(retrieved)
             if not retrieved:
                 status = "abstained"
@@ -231,6 +256,7 @@ class AskService:
                 verified=verified_count,
                 status=status,
                 model_id=self._chat_model.model_id,
+                retrieval_mode=self._mode,
                 elapsed_ms=elapsed_ms,
                 **fields,
             )

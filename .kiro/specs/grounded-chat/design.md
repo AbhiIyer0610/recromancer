@@ -1270,7 +1270,7 @@ python ..\scripts\eval_golden.py
 values the eval script printed, choose a value greater than the highest top similarity among
 `abstain` questions and at most the lowest among answerable questions, set
 `RECROMANCER_SIMILARITY_FLOOR` in `.env` and the `Settings` default, and record the chosen value and
-the printed values in the task notes. If no such value exists, leave the default at `0.0` and record
+the printed values in the task notes. If no such value exists, leave the default at `0.60` and record
 "no floor exists" with the printed values instead.
 
 ## Decisions

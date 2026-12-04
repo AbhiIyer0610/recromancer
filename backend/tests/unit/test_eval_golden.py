@@ -106,7 +106,11 @@ def _golden_file(tmp_path: Path, entries: object = GOLDEN) -> Path:
     return path
 
 
-def _builders(ask: StubAsk, store: EvidenceStore | None = None) -> eval_golden.Builders:
+def _builders(
+    ask: StubAsk,
+    store: EvidenceStore | None = None,
+    ask_hybrid: StubAsk | None = None,
+) -> eval_golden.Builders:
     settings = Settings.from_env({})
 
     @contextmanager
@@ -116,6 +120,7 @@ def _builders(ask: StubAsk, store: EvidenceStore | None = None) -> eval_golden.B
             FakeEmbedder(),
             store if store is not None else StubStore([0.8123, 0.5]),
             settings,
+            cast(Any, ask if ask_hybrid is None else ask_hybrid),
         )
 
     return build
@@ -125,10 +130,16 @@ def _never(clock: Clock, err: Any) -> AbstractContextManager[eval_golden.Service
     raise AssertionError("builders must not be called")
 
 
-def _run(argv: Sequence[str], builders: eval_golden.Builders) -> tuple[int, str, str]:
+def _run(
+    argv: Sequence[str], builders: eval_golden.Builders, *, default_mode: bool = False
+) -> tuple[int, str, str]:
+    """Run main. The single-mode tests get ``--mode vector`` unless they pass a mode."""
+    args = list(argv)
+    if not default_mode and "--mode" not in args:
+        args = ["--mode", "vector", *args]
     out, err = io.StringIO(), io.StringIO()
     code = eval_golden.main(
-        argv, builders=builders, stdout=out, stderr=err, clock=StepClock()
+        args, builders=builders, stdout=out, stderr=err, clock=StepClock()
     )
     return code, out.getvalue(), err.getvalue()
 
@@ -387,3 +398,303 @@ def test_dry_run_with_only_and_repeat_builds_nothing(tmp_path: Path) -> None:
     assert len(lines) == 2
     assert lines[0].startswith("q-third")
     assert lines[1] == "total=1 repeat=4"
+
+
+# --- task 1.9: --mode vector|hybrid|both and the Eval_Gate ---------------------
+
+MIX = [
+    {
+        "id": "orig-a",
+        "question": "Qa?",
+        "expect": "answered",
+        "expected_item_ids": ["item-a"],
+    },
+    {"id": "orig-b", "question": "Qb?", "expect": "abstained"},
+    {
+        "id": "lex-1",
+        "question": "Ql1?",
+        "expect": "answered",
+        "expected_item_ids": ["item-l1"],
+    },
+    {
+        "id": "lex-2",
+        "question": "Ql2?",
+        "expect": "answered",
+        "expected_item_ids": ["item-l2"],
+    },
+]
+QTEXT = {"orig-a": "Qa?", "orig-b": "Qb?", "lex-1": "Ql1?", "lex-2": "Ql2?"}
+ITEM = {"orig-a": "item-a", "lex-1": "item-l1", "lex-2": "item-l2"}
+ALL_IDS = set(QTEXT)
+
+
+def _outcome(qid: str, ok: bool) -> AskResult:
+    if qid == "orig-b":
+        if ok:
+            return AskResult("abstained", RAW_TEXT, ())
+        return AskResult("answered", RAW_TEXT, (_cite("x"),))
+    if ok:
+        return AskResult("answered", RAW_TEXT, (_cite(ITEM[qid]),))
+    return AskResult("abstained", RAW_TEXT, ())
+
+
+def _mode_ask(passing: set[str]) -> StubAsk:
+    return StubAsk({QTEXT[i]: _outcome(i, i in passing) for i in QTEXT})
+
+
+class SeqAsk(StubAsk):
+    """Returns the queued outcomes for each question in order (for --repeat)."""
+
+    def __init__(self, seq: dict[str, list[AskResult]]) -> None:
+        super().__init__({})
+        self._seq = {k: list(v) for k, v in seq.items()}
+
+    async def ask(self, question: str, *, request_id: str) -> AskResult:
+        self.asked.append(question)
+        return self._seq[question].pop(0)
+
+
+def _mix_args(tmp_path: Path, *extra: str) -> list[str]:
+    return ["--golden", str(_golden_file(tmp_path, MIX)), *extra]
+
+
+def _summary(out: str) -> list[str]:
+    return out.splitlines()[-3:]
+
+
+@pytest.mark.parametrize("bad", ["bogus", "HYBRID", "", "vector,hybrid"])
+def test_invalid_mode_exits_2_with_one_redacted_line_and_no_summary(bad: str) -> None:
+    code, out, err = _run(["--mode", bad], _never)
+    assert (code, out) == (2, "")
+    assert len(err.splitlines()) == 1
+    assert err.isascii()
+    if bad:
+        assert bad not in err
+
+
+def test_mode_is_parsed_for_all_three_values_with_dry_run() -> None:
+    for mode in ("vector", "hybrid", "both"):
+        code, out, err = _run(["--mode", mode, "--dry-run"], _never)
+        assert (code, err) == (0, "")
+        assert out.splitlines()[-1].startswith("total=")
+
+
+def test_default_mode_is_both(tmp_path: Path) -> None:
+    ask = _mode_ask(ALL_IDS)
+    code, out, _ = _run(_mix_args(tmp_path), _builders(ask), default_mode=True)
+    assert code == 1  # equal lex pass counts, so the gate fails
+    assert out.splitlines()[0].split() == list(eval_golden.BOTH_COLUMNS)
+    assert out.splitlines()[-1] == "gate=fail"
+
+
+def test_both_table_summary_and_exit_0_when_gate_passes(tmp_path: Path) -> None:
+    vector = _mode_ask({"orig-a", "orig-b", "lex-1"})
+    hybrid = _mode_ask(ALL_IDS)
+    code, out, err = _run(
+        _mix_args(tmp_path, "--mode", "both"), _builders(vector, None, hybrid)
+    )
+    assert (code, err) == (0, "")
+    lines = out.splitlines()
+    assert lines[0].split() == list(eval_golden.BOTH_COLUMNS)
+    assert lines[1].split() == [
+        "orig-a",
+        "0.8123",
+        "answered",
+        "PASS",
+        "answered",
+        "PASS",
+    ]
+    assert lines[4].split() == [
+        "lex-2",
+        "0.8123",
+        "abstained",
+        "FAIL",
+        "answered",
+        "PASS",
+    ]
+    assert _summary(out) == [
+        "vector passed=3 failed=1 total=4",
+        "hybrid passed=4 failed=0 total=4",
+        "gate=pass",
+    ]
+    assert len(lines) == 1 + 4 + 3
+    assert vector.asked == hybrid.asked == [QTEXT[i] for i in QTEXT]
+    assert out.isascii()
+    for banned in (KEY, RAW_TEXT, "Bearer", "Qa?"):
+        assert banned not in out
+
+
+def test_both_exit_1_when_lexical_counts_are_equal(tmp_path: Path) -> None:
+    same = {"orig-a", "orig-b", "lex-1"}
+    code, out, _ = _run(
+        _mix_args(tmp_path, "--mode", "both"),
+        _builders(_mode_ask(same), None, _mode_ask(same)),
+    )
+    assert code == 1
+    assert _summary(out)[-1] == "gate=fail"
+
+
+def test_both_exit_1_when_hybrid_loses_an_original_question(tmp_path: Path) -> None:
+    vector = _mode_ask({"orig-a", "orig-b"})
+    hybrid = _mode_ask({"orig-b", "lex-1", "lex-2"})
+    code, out, _ = _run(
+        _mix_args(tmp_path, "--mode", "both"), _builders(vector, None, hybrid)
+    )
+    assert code == 1
+    assert _summary(out)[-1] == "gate=fail"
+
+
+def test_both_exit_0_even_when_questions_fail_if_gate_passes(tmp_path: Path) -> None:
+    vector = _mode_ask(set())
+    hybrid = _mode_ask({"lex-1"})
+    code, out, _ = _run(
+        _mix_args(tmp_path, "--mode", "both"), _builders(vector, None, hybrid)
+    )
+    assert code == 0
+    assert _summary(out) == [
+        "vector passed=0 failed=4 total=4",
+        "hybrid passed=1 failed=3 total=4",
+        "gate=pass",
+    ]
+
+
+def test_single_mode_uses_only_its_own_service_and_exit_codes(tmp_path: Path) -> None:
+    vector = _mode_ask(ALL_IDS)
+    hybrid = _mode_ask(ALL_IDS - {"lex-2"})
+    code, out, _ = _run(
+        _mix_args(tmp_path, "--mode", "vector"), _builders(vector, None, hybrid)
+    )
+    assert code == 0
+    assert len(vector.asked) == 4
+    assert hybrid.asked == []
+    assert "gate=" not in out
+
+    vector = _mode_ask(ALL_IDS)
+    hybrid = _mode_ask(ALL_IDS - {"lex-2"})
+    code, out, _ = _run(
+        _mix_args(tmp_path, "--mode", "hybrid"), _builders(vector, None, hybrid)
+    )
+    assert code == 1
+    assert vector.asked == []
+    assert len(hybrid.asked) == 4
+    assert out.splitlines()[0].split() == list(eval_golden.COLUMNS)
+    assert "passed=3 failed=1 total=4" in out
+    assert "gate=" not in out
+
+
+def test_both_mode_error_row_and_redaction(tmp_path: Path) -> None:
+    vector = _mode_ask(ALL_IDS)
+    hybrid = _mode_ask(ALL_IDS)
+    exc = RecromancerError(ErrorCode.DEPENDENCY_UNAVAILABLE, f"boom {KEY} {RAW_TEXT}")
+    exc.failure_kind = "timeout"
+    hybrid.results["Ql1?"] = exc
+    code, out, err = _run(
+        _mix_args(tmp_path, "--mode", "both"), _builders(vector, None, hybrid)
+    )
+    assert code == 1
+    row = next(line for line in out.splitlines() if line.startswith("lex-1")).split()
+    assert row[2:] == [
+        "answered",
+        "PASS",
+        "error:DEPENDENCY_UNAVAILABLE(timeout)",
+        "FAIL",
+    ]
+    assert len(hybrid.asked) == 4
+    for banned in (KEY, RAW_TEXT, "boom", "Bearer", "Ql1?"):
+        assert banned not in out + err
+
+
+def test_both_mode_builder_failure_exits_2_with_one_line_and_no_summary(
+    tmp_path: Path,
+) -> None:
+    def failing(clock: Clock, err: Any) -> AbstractContextManager[Any]:
+        raise RecromancerError(ErrorCode.DEPENDENCY_UNAVAILABLE, "database unavailable")
+
+    code, out, err = _run(_mix_args(tmp_path, "--mode", "both"), failing)
+    assert (code, out) == (2, "")
+    assert err.splitlines() == ["DEPENDENCY_UNAVAILABLE: database unavailable"]
+
+
+def test_repeat_counts_a_question_as_passing_only_if_every_run_passes(
+    tmp_path: Path,
+) -> None:
+    def runs(qid: str, flags: list[bool]) -> list[AskResult]:
+        return [_outcome(qid, ok) for ok in flags]
+
+    seq_vector = {
+        QTEXT["orig-a"]: runs("orig-a", [True, True]),
+        QTEXT["orig-b"]: runs("orig-b", [True, True]),
+        QTEXT["lex-1"]: runs("lex-1", [False, False]),
+        QTEXT["lex-2"]: runs("lex-2", [False, False]),
+    }
+    seq_hybrid = {
+        **seq_vector,
+        QTEXT["lex-1"]: runs("lex-1", [True, False]),
+    }
+    vector, hybrid = SeqAsk(seq_vector), SeqAsk(seq_hybrid)
+    code, out, _ = _run(
+        _mix_args(tmp_path, "--mode", "both", "--repeat", "2"),
+        _builders(vector, None, hybrid),
+    )
+    ids = [line.split()[0] for line in out.splitlines()[1:9]]
+    assert ids == [
+        "orig-a",
+        "orig-a#2",
+        "orig-b",
+        "orig-b#2",
+        "lex-1",
+        "lex-1#2",
+        "lex-2",
+        "lex-2#2",
+    ]
+    # lex-1 passes once in hybrid but not in every run, so the gate counts no gain.
+    assert _summary(out) == [
+        "vector passed=4 failed=4 total=8",
+        "hybrid passed=5 failed=3 total=8",
+        "gate=fail",
+    ]
+    assert code == 1
+
+
+def test_only_excluding_every_lex_question_fails_the_gate_without_extra_output(
+    tmp_path: Path,
+) -> None:
+    vector = _mode_ask(ALL_IDS)
+    hybrid = _mode_ask(ALL_IDS)
+    code, out, err = _run(
+        _mix_args(tmp_path, "--mode", "both", "--only", "orig-a", "--only", "orig-b"),
+        _builders(vector, None, hybrid),
+    )
+    assert (code, err) == (1, "")
+    assert _summary(out) == [
+        "vector passed=2 failed=0 total=2",
+        "hybrid passed=2 failed=0 total=2",
+        "gate=fail",
+    ]
+    assert len(out.splitlines()) == 1 + 2 + 3
+
+
+def test_only_excluding_every_original_question_rests_on_the_lex_counts(
+    tmp_path: Path,
+) -> None:
+    args = _mix_args(tmp_path, "--mode", "both", "--only", "lex-1", "--only", "lex-2")
+    code, out, _ = _run(
+        args, _builders(_mode_ask({"lex-2"}), None, _mode_ask({"lex-1", "lex-2"}))
+    )
+    assert code == 0
+    assert _summary(out)[-1] == "gate=pass"
+
+    code, out, _ = _run(
+        args, _builders(_mode_ask({"lex-1"}), None, _mode_ask({"lex-1"}))
+    )
+    assert code == 1
+    assert _summary(out)[-1] == "gate=fail"
+
+
+def test_eval_gate_boundaries() -> None:
+    gate = eval_golden.eval_gate
+    assert gate({"a": (True, True), "lex-1": (False, True)})
+    assert not gate({"a": (True, True), "lex-1": (True, True)})
+    assert not gate({"a": (True, False), "lex-1": (False, True)})
+    assert gate({"a": (False, False), "lex-1": (False, True)})
+    assert not gate({})

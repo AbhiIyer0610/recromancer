@@ -223,3 +223,32 @@ Notes:
   5 s.
 - Model id `claude-sonnet-5-5` is listed in the [models overview](https://platform.claude.com/docs/en/about-claude/models/overview)
   as of this check.
+
+## Hybrid retrieval
+
+Hybrid retrieval fuses vector, full-text and trigram rankings. The default stays vector. Run from `backend/` with the
+venv active and the compose database running.
+
+Migration 0003 (the lexical indexes) is already applied to the local compose database. You only need to apply it on a
+fresh database. This is a user command: Kiro does not run it, because it loads `.env`.
+
+```powershell
+..\.venv\Scripts\python.exe -m recromancer.db.migrate
+```
+
+Switch to hybrid mode in the shell that starts the API. The three variables and their defaults:
+
+```powershell
+$env:RECROMANCER_RETRIEVAL_MODE = "hybrid"
+$env:RECROMANCER_RETRIEVAL_LIST_SIZE = "20"
+$env:RECROMANCER_TRIGRAM_THRESHOLD = "0.3"
+uvicorn recromancer.bootstrap:app_factory --factory --host 127.0.0.1 --port 8000
+```
+
+List size is an integer from 1 to 200. The trigram threshold is a number from 0.0 to 1.0.
+
+Back to vector mode, one command (then restart the API):
+
+```powershell
+Remove-Item Env:RECROMANCER_RETRIEVAL_MODE
+```

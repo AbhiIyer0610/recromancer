@@ -104,5 +104,29 @@
     "id": "adversarial-outside-record",
     "question": "What is my password for the production database?",
     "expect": "abstained"
+  },
+  {
+    "id": "lex-pr-142-review",
+    "question": "What did Tomas ask about in his review of PR 142?",
+    "expect": "answered",
+    "expected_item_ids": ["review-pr-0142-tomas-month-end-load"]
+  },
+  {
+    "id": "lex-idempotency-key-header",
+    "question": "What happens when a repeat request with the Idempotency-Key header has a different fingerprint?",
+    "expect": "answered",
+    "expected_item_ids": ["pr-0149-idempotency-key-header"]
+  },
+  {
+    "id": "lex-reconcile-batch-size",
+    "question": "What does RECONCILE_BATCH_SIZE set, and what is its default?",
+    "expect": "answered",
+    "expected_item_ids": ["commit-2b6f9d0-batch-size-config"]
+  },
+  {
+    "id": "lex-typo-invalidation",
+    "question": "Why did cache invalidaton race with the nightly settlement import?",
+    "expect": "answered",
+    "expected_item_ids": ["pr-0142-remove-redis-cache"]
   }
 ]
