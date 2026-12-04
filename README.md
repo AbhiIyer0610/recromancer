@@ -12,6 +12,8 @@ https://200-97-177-69.sslip.io
 
 The site is password-protected to protect the API key behind it. The login is given in the Devpost testing instructions.
 
+Demo video: https://youtu.be/aGH8_qIFD8A?si=YfEuDcxYYZ9Gs-DW
+
 ## How it works
 
 ```mermaid
@@ -84,7 +86,7 @@ pytest
 
 The `.kiro/` folder is committed:
 
-- `specs/`: `demo-hosting`, `evidence-ingestion`, `grounded-chat`, `hybrid-retrieval`, `platform-foundation`, `recromancer-mcp`, `seance-ui`.
+- `specs/`: `byo-ghost`,`demo-hosting`, `evidence-ingestion`, `grounded-chat`, `hybrid-retrieval`, `platform-foundation`, `recromancer-mcp`, `seance-ui`.
 - `steering/`: `product.md`, `tech.md`, `structure.md`, `spec-quality.md`.
 - `hooks/`: `secret-scan-on-create.json` and `secret-scan-on-save.json`. When a tracked config or deploy file is created or saved, each hook asks the agent to scan that one file for secrets and report only the file and line, never the value.
 - `settings/mcp.json`: registers the local MCP server for Kiro.
@@ -92,11 +94,19 @@ The `.kiro/` folder is committed:
 
 ## Hybrid retrieval
 
-On the 23-question golden set, vector-only retrieval passed 21 and hybrid passed 22, so the eval gate passed and hybrid is now the default (vector stays selectable). The one miss in both modes is `lex-pr-142-review`: its best vector similarity is 0.5918, below the 0.60 floor, so the ghost abstains.
+Hybrid retrieval (vector + full-text + trigram, fused by reciprocal rank fusion) is the default; vector-only stays selectable with `RECROMANCER_RETRIEVAL_MODE=vector`. It was shipped behind a measured gate: on the 23-question golden set (`scripts/eval_golden.py --mode both`) the first run on 2026-12-04 scored vector 21 and hybrid 22, and the gate passed. A later re-run scored 22 and 22, so the gate's "strictly more" condition was not met on that run: this small set shows hybrid is no worse than vector, but not that it is better. The one miss in both modes is `lex-pr-142-review`: its best vector similarity is 0.5918, below the 0.60 floor, so the ghost abstains.
 
 ## Bring your own ghost
 
-A folder-ingest CLI exists (`python -m recromancer.ingest_cli <bundle folder>`), and a git-to-bundle script is planned.
+Turn any git repository and author into a ghost built from that person's commits. From the repository root, then from `backend/`:
+
+```powershell
+python scripts\git_to_bundle.py --repo . --author "Your Name" --out $env:USERPROFILE\Downloads\my-ghost --bundle-id my-ghost-git
+python -m recromancer.ingest_cli $env:USERPROFILE\Downloads\my-ghost
+$env:RECROMANCER_CHAT_BUNDLE_ID = "my-ghost-git"
+```
+
+Then start the API as above. Author emails are scrubbed. Commits are thin evidence (no reviews or issues), so answers are shorter and more often abstain; the UI still says "Priya". Details: [docs/BRING_YOUR_OWN_GHOST.md](docs/BRING_YOUR_OWN_GHOST.md).
 
 ## Honest limits
 
@@ -105,10 +115,25 @@ A folder-ingest CLI exists (`python -m recromancer.ingest_cli <bundle folder>`),
 - Answers are not streamed. You get the whole verified answer at once.
 - The demo has one shared password and no per-user auth.
 - The ghost name in the UI is fixed.
+- A ghost built from git commits has only commit messages and file lists as evidence; it cannot answer from reviews or issues.
 
 ## Screenshots
 
-Screenshots will go in `docs/img/`. (Placeholder: none added yet.)
+![abstained](docs/img/abstained.png)
+
+![case_file](docs/img/case_file.png)
+
+![citation](docs/img/citation.png)
+
+![citation_2](docs/img/citation_2.png)
+
+![home_page](docs/img/home_page.png)
+
+![how](docs/img/how.png)
+
+![question_answered](docs/img/question_answered.png)
+
+![summoning](docs/img/summoning.png)
 
 ## License
 

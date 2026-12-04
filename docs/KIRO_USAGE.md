@@ -5,7 +5,7 @@ MCP configuration are in `/.kiro`. Numbers are from the last full gate on 2026-1
 
 ## 1. IDE / CLI / Web / Crew
 - Kiro IDE on Windows, used for every spec and every task run. Kiro CLI, web and Crew not used.
-- Credits: 4,000 available.
+- Credits: 4,000 available (the Kiroween 2026 bonus); about 1,779 used by 2026-12-05 (1,778.74 per the Kiro usage page).
 - Kiro Crew bonus: not entered.
 
 ## 2. Custom agents
@@ -17,7 +17,8 @@ MCP configuration are in `/.kiro`. Numbers are from the last full gate on 2026-1
 - Before the hook: lint-imports, ruff, mypy and pytest were run by hand at the end of every task, as written into each task's checks.
 
 ## 4. Specs vs vibe coding
-- Specs, not vibe coding, for all seven features: platform-foundation, evidence-ingestion, grounded-chat, seance-ui, hybrid-retrieval, demo-hosting and recromancer-mcp (plus byo-ghost if it landed; see the repository). Each went requirements -> design -> tasks, reviewed by hand at every phase before any code existed.
+- Specs, not vibe coding, for all eight features: byo-ghost, platform-foundation, evidence-ingestion, grounded-chat, seance-ui, hybrid-retrieval, demo-hosting and recromancer-mcp.
+Each went requirements -> design -> tasks, reviewed by hand at every phase before any code existed.
 - Rule of work: one task at a time, Autopilot off, every task ends with ruff, mypy, lint-imports and pytest passing, 85 percent coverage floor.
 - Review rounds before code caught real defects: secret leakage through pydantic validation errors, a UTF-8 BOM/CRLF bug in the .env loader, an advisory-lock key that could overflow Postgres bigint, a scaffold test that would have failed on our own spec files, an import-linter chain that would fail on a legal path, `apikey` not redacted.
 - grounded-chat review found two requirement defects before code: a strict "no code fence" JSON rule that would have turned Claude's normal fenced output into 503 errors (fixed by amendment), and two requirements that contradicted each other on the similarity floor.
@@ -25,7 +26,7 @@ MCP configuration are in `/.kiro`. Numbers are from the last full gate on 2026-1
 - Kiro challenged our instructions and was right: a task that said to reuse a wheel build that does not exist; a requirement to "name the offending path" that conflicts with the never-echo-values rule; a request to put failing SQL in a strategy that the spec forbids. It also stopped to ask permission before adding tasks that were not in tasks.md, rather than working off-list.
 - Kiro verified external facts instead of trusting the design: fastembed 0.9.1 and a 384-dimension quantized bge-small, pgvector 0.8.7, and (in grounded-chat) the Anthropic Messages API. The docs it fetched say `Authorization: Bearer` and API version 2026-10-21, not the `x-api-key` and 2023-06-01 our design assumed; the adapter follows the docs and the first live call confirmed it. Frontend package versions came from `npm view`, and Kiro resolved peer conflicts (typescript-eslint requires TypeScript below 6.1, so TypeScript is pinned to 6.0.3; jsx-a11y supports ESLint up to 9).
 - Live evaluation drove spec changes: a 19-question golden set (11 answerable, 8 that must abstain, including two adversarial) first scored 17 of 19. One failure was a model-call error with no recorded cause, so a `failure_kind` log field was added (no content, closed set of values); the other was the model answering a Kubernetes question from the deployment runbook, fixed with one prompt rule, plus a 0.60 similarity floor. It then scored 19 of 19.
-- Cost of the spec phase: roughly 40 credits of 4,000 (about 1 percent) for three documents in the first spec; later targeted edit rounds cost about 6 credits each.
+- Cost of the spec phase: roughly 40 credits of 4,000 (about 1 percent) for three documents in the first spec; later targeted edit rounds cost about 6 credits each. Total across the whole project, spec and task runs together: about 1,779 of 4,000 (1,778.74).
 
 ## 5. Steering
 - Always-included: product.md, tech.md, structure.md (layering rules mirrored by import-linter contracts C1 to C8; Kiro could not wander outside them).
@@ -36,6 +37,7 @@ MCP configuration are in `/.kiro`. Numbers are from the last full gate on 2026-1
 ## 6. MCP
 - Spec `recromancer-mcp`: the ghost as an MCP server over stdio, using the official Python SDK (`mcp` 2.3.0, pinned). Tools: `ask_priya` (answer lines with [n] markers, a Sources list, the reconstruction note; the fixed abstention message when the record is silent; one fixed friendly error line on any failure) and `read_evidence` (a record's title, author, date and up to 4,000 characters of body). Entry point `python -m recromancer.mcp_cli`; tool logic is SDK-free and only `mcp/server.py` imports the SDK, enforced by import contracts C9 and C10, each proved by a deliberate-violation check (10 contracts kept).
 - Kiro read the SDK before using it and recorded where it differed from our spec: with a `str` parameter the SDK's validation error echoes the rejected value back, so both parameters are typed as `object` and validated in our code; the SDK installs an unredacted log handler when none exists, so logging is configured first (a test proves the order); and one planned mutation was hidden by the SDK diverting stdout to stderr, so Kiro added a test that does catch it.
+- Verified inside Kiro chat on 2026-12-05 and recorded on the demo video: the MCP Servers panel shows `recromancer` connected with `ask_priya` and `read_evidence`; asking "Use the recromancer tool to ask why the Redis cache was removed" made Kiro call `ask_priya` (after its approval prompt) and return the cited answer from PR 0142, "remove-redis-cache".
 - `.kiro/settings/mcp.json` holds no secret. Kiro itself was blocked by a permission rule from writing under `.kiro/settings/`; it stopped and asked rather than working around it, and the entry was added by hand. Tested with the SDK's in-memory client and over a real stdio subprocess (stdout carries only protocol bytes).
 
 ## 7. Property-based testing
@@ -46,7 +48,7 @@ MCP configuration are in `/.kiro`. Numbers are from the last full gate on 2026-1
 
 ## 7b. Hybrid retrieval (spec hybrid-retrieval)
 - RRF fuser as a pure stdlib module shared by the fake and Postgres stores, exact `Fraction` scores, ties by chunk id; migration 0003 adds a generated `tsvector` column with a GIN index and a `pg_trgm` GIN index; the trigram leg uses the index-friendly `<%` operator with a transaction-local threshold.
-- The spec measures itself: golden set grew from 19 to 23 questions (4 lexical), `eval_golden.py --mode vector|hybrid|both` prints a gate, and the default flips to hybrid only if the gate passes. Gate: hybrid passes every original question vector passes and strictly more lexical ones. Live result 2026-12-04: vector 21/23, hybrid 22/23, gate=pass (every original 19 pass in both; the gain is a typo question that vector misses).
+- The spec measures itself: golden set grew from 19 to 23 questions (4 lexical), `eval_golden.py --mode vector|hybrid|both` prints a gate, and the default flips to hybrid only if the gate passes. Gate: hybrid passes every original question vector passes and strictly more lexical ones. Live result 2026-12-04: vector 21/23, hybrid 22/23, gate=pass (every original 19 pass in both; the gain was a typo question that vector missed). A re-run on 2026-12-05 scored vector 22/23 and hybrid 22/23, gate=fail, because vector now also passes the typo question and the gate needs strictly more; we kept hybrid as the default and say so in the README instead of hiding the re-run.
 - Kiro discovered, while writing the lexical questions, that ids and commit hashes are not in chunk text, stopped, and asked; we accepted two substitutes and the spec records the decision (Decision 14).
 - After the gate passed, the default flipped to hybrid in one small task that updated the settings default, `.env.example`, the docs and the tests that asserted the old default, and recorded the decision (Decision 15) with the eval result. Three mutation checks on top of the earlier ones: per-chunk floor instead of the query-level gate, re-sorting the fused order, and the gate's `>` weakened to `>=`; each failed the right test and every file was restored to its original SHA-256. Gate before the flip: 1,149 passed without the database, 1,237 with it, 98.34 percent coverage. Final combined run with the database after hybrid and MCP landed: 1,343 passed, 1 skipped (a Windows symlink permission).
 
@@ -87,3 +89,5 @@ MCP configuration are in `/.kiro`. Numbers are from the last full gate on 2026-1
 - 2026-12-04: Hybrid retrieval tasks 1.1 to 1.11 executed in two runs (B4a, B4b) and the live eval gate passed (22/23 vs 21/23).
 - 2026-12-04 (evening): Hook demo recorded (the hook fired on an agent-written fake key). Hybrid became the default after the gate (record in hybrid-retrieval task 1.12). recromancer-mcp executed in parallel: 10 import contracts, 1,254 passed without the database, 93.70 percent. Redeployed the server with both. Final gate with the database: 1,343 passed, 1 skipped.
 - 2026-12-04 (night): README written and SCOPE_AND_DESIGN.md corrected to the system as built (the old text still described a router, a job queue, BGE-M3 and Vercel).
+- 2026-12-04 (late): Bring-your-own-ghost: `scripts/git_to_bundle.py` turns a git author's commits into a bundle (emails scrubbed), tested on this repository (41 commits ingested, 0 changed on re-ingest) and asked through the UI: "how was the MCP server added?" returned a cited answer from the author's commits.
+- 2026-12-05: MCP verified from Kiro chat (see section 6). Demo video recorded in pieces, including the Kiro specs, mutation tables in tasks.md, the hook firing on the fake key, and the MCP call; uploaded and attached to the Devpost submission.
