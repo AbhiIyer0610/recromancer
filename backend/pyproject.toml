@@ -31,6 +31,10 @@ dev = [
   "mypy>=2.4",
   "import-linter>=2.16",
   "httpx2>=2.16.2",
+  "mcp==2.3.0",
+]
+mcp = [
+  "mcp==2.3.0",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -79,6 +83,14 @@ fail_under = 85
 #     the module is absent. independence modules were only tested with existing modules.
 #   Consequence (applied in task 1.2): created docstring-only stubs for config, observability and
 #   bootstrap before declaring C1-C8, or wrap absent layers in parentheses.
+# recromancer-mcp (task 6, 2026-12-04, each proved by a deliberate violation):
+# - `a | b` siblings are independent: recromancer.mcp.tools importing recromancer.api
+#   breaks layer-order (C8). C8 now starts with "ingest_cli | mcp_cli".
+# - The external package name `mcp` (the SDK) is not confused with the internal
+#   recromancer.mcp, and a submodule (recromancer.mcp.tools) works as a source module.
+# - C9 (sdk-confined-to-mcp-server) is strict (indirect chains count) and breaks when
+#   recromancer.mcp.tools or service/ask.py imports the SDK. C10 (mcp-entry-point-narrow)
+#   allows indirect chains and breaks when mcp_cli imports an adapter directly.
 [tool.importlinter]
 root_package = "recromancer"
 include_external_packages = true
@@ -172,7 +184,7 @@ name = "layer-order"
 type = "layers"
 containers = ["recromancer"]
 layers = [
-  "ingest_cli",
+  "ingest_cli | mcp_cli",
   "bootstrap",
   "api | mcp",
   "service",
@@ -180,3 +192,31 @@ layers = [
   "grounding | ingest",
   "domain",
 ]
+
+# C9: the MCP SDK (external package `mcp`) is imported only by recromancer.mcp.server
+# and the entry point's indirect chain. recromancer.mcp.tools is SDK-free, and
+# recromancer/mcp/__init__.py stays empty so importing tools never reaches the SDK.
+[[tool.importlinter.contracts]]
+name = "sdk-confined-to-mcp-server"
+type = "forbidden"
+source_modules = [
+  "recromancer.domain", "recromancer.grounding", "recromancer.ingest",
+  "recromancer.service", "recromancer.api", "recromancer.llm", "recromancer.embed",
+  "recromancer.retrieval", "recromancer.db", "recromancer.config",
+  "recromancer.observability", "recromancer.bootstrap", "recromancer.ingest_cli",
+  "recromancer.mcp.tools",
+]
+forbidden_modules = ["mcp"]
+
+# C10: the MCP entry point reaches adapters, the API and the SDK only through
+# bootstrap and recromancer.mcp.server (indirect chains are legal, direct imports are not).
+[[tool.importlinter.contracts]]
+name = "mcp-entry-point-narrow"
+type = "forbidden"
+source_modules = ["recromancer.mcp_cli"]
+forbidden_modules = [
+  "recromancer.api", "recromancer.llm", "recromancer.embed", "recromancer.retrieval",
+  "recromancer.db", "recromancer.ingest", "recromancer.grounding",
+  "psycopg", "psycopg_pool", "httpx", "mcp",
+]
+allow_indirect_imports = true

@@ -16,9 +16,10 @@ backend/src/recromancer/
   db/          schema migrations, repositories (Postgres adapters)
   service/     ports, prompting, ask pipeline, profile service
   api/         FastAPI app factory, routes, SSE (thin)
-  mcp/         MCP server exposing ask_ghost and search_evidence
+  mcp/         tool logic (tools.py, SDK-free) and MCP server registration (server.py): ask_priya, read_evidence
   config.py    Settings
   ingest_cli.py  ingest command line and bundle loader; top of the layer order beside bootstrap
+  mcp_cli.py   MCP stdio entry point (python -m recromancer.mcp_cli); top of the layer order beside ingest_cli
 backend/tests/{unit,property,integration,contract}
 frontend/      React app (see seance-ui spec)
 docs/          SCOPE_AND_DESIGN.md, DEV_SETUP.md, KIRO_USAGE.md
@@ -34,7 +35,7 @@ never import `service` or each other, and are wired only in `bootstrap.py` (the 
 Network-facing source connectors are adapters in their own package, added by a later spec, not
 part of `ingest`. `config.py` and `observability.py` sit beside the stack. Never import upward.
 
-Layer order, top to bottom: `ingest_cli` (command line entry, beside `bootstrap` at the top);
+Layer order, top to bottom: `ingest_cli` | `mcp_cli` (command line entries, beside `bootstrap` at the top);
 `bootstrap`; `api` | `mcp`; `service`; `llm` | `embed` | `retrieval` |
 `db`; `grounding` | `ingest`; `domain`. Enforced by import-linter contracts in `backend/pyproject.toml`.
 

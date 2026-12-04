@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "recromancer": {
+      "command": ".venv/Scripts/python.exe",
+      "args": ["-m", "recromancer.mcp_cli"],
+      "env": {},
+      "disabled": false,
+      "autoApprove": []
+    }
+  }
+}

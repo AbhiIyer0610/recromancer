@@ -24,6 +24,7 @@ retrieval behaviour, a second subject, and any UI change.
 - **MCP_Server**: The SDK `MCPServer` built in `recromancer/mcp/server.py`.
 - **Entry_Point**: `recromancer/mcp_cli.py`, run as `python -m recromancer.mcp_cli`.
 - **Friendly_Failure**: The one fixed line `The ghost could not answer right now. Please try again in a moment.`
+- **Reconstruction_Label**: The fixed line `Note: this is an AI reconstruction from the recorded work, never the person.`
 - **Source_Line**: `[n] item_id (kind, author, date): quote`.
 - **Date**: UTC `YYYY-MM-DDTHH:MM:SSZ`, the same format as the API.
 - **Sentinel**: A unique test string planted as a secret, a question, or an exception message, then searched for in every output stream.
@@ -41,9 +42,9 @@ retrieval behaviour, a second subject, and any UI change.
 
 1. THE MCP_Server SHALL register a tool `ask_priya` with one string parameter `question` that returns plain text.
 2. WHEN `question` is not a string, or its length after `strip()` is below 1 or above 1000 characters, THE tool SHALL fail with the fixed text `Request validation failed: question`, SHALL NOT call the AskService, and SHALL NOT echo any part of the input in the result or in a log record.
-3. WHEN the AskService returns status `answered` with k citations (1 <= k), THE tool SHALL return the answer lines as given by the AskService (each ending in a `[n]` marker), one empty line, the line `Sources:`, then k Source_Lines numbered 1 to k in citation order, with `author` collapsed to single spaces.
+3. WHEN the AskService returns status `answered` with k citations (1 <= k), THE tool SHALL return the answer lines as given by the AskService (each ending in a `[n]` marker), one empty line, the line `Sources:`, then k Source_Lines numbered 1 to k in citation order, with `author` collapsed to single spaces, one empty line, and the fixed Reconstruction_Label line as the last line.
 4. WHEN the AskService returns status `abstained`, THE tool SHALL return exactly `ABSTENTION_MESSAGE` and no `Sources:` line.
-5. IF any collaborator raises an exception other than cancellation, or the AskService returns `answered` with zero citations, THEN THE tool SHALL return exactly the Friendly_Failure, with no exception text, class name, question text or evidence text in the result, and SHALL write one log record whose only extra fields are `tool`, `request_id` and `exception_class`.
+5. IF any collaborator raises an exception other than cancellation, or the AskService returns `answered` with zero citations, THEN THE tool SHALL raise `ToolError` whose message is exactly the Friendly_Failure, with no exception text, class name, question text or evidence text in the message, and SHALL write one log record whose only extra fields are `tool`, `request_id` and `exception_class`.
 6. THE tool description SHALL state that the answer is an AI reconstruction summarising a documented record, never the person.
 7. THE tool SHALL pass the stripped question and a fresh request id from the injected generator to the AskService.
 
@@ -57,7 +58,7 @@ retrieval behaviour, a second subject, and any UI change.
 2. WHEN `item_id` is not a string or does not fully match `[a-z0-9][a-z0-9._-]{2,63}` (the API pattern, no stripping), THE tool SHALL fail with the fixed text `Request validation failed: item_id`, SHALL NOT call the store, and SHALL NOT echo the input.
 3. WHEN the configured bundle holds the item, THE tool SHALL return the lines `Title: <title>`, `Author: <author>`, `Date: <Date>`, one empty line, then the body cut to its first 4000 characters; WHEN the body is longer, THE tool SHALL append the line `[truncated: showing the first 4000 of <N> characters]` after the cut body.
 4. THE tool SHALL read only the bundle named by `Settings.chat_bundle_id`. WHEN the item is absent, THE tool SHALL fail with the fixed text `No evidence item has that id.` without echoing the id.
-5. IF the store raises an exception other than cancellation, THEN THE tool SHALL return the Friendly_Failure under the rules of criterion 1.5.
+5. IF the store raises an exception other than cancellation, THEN THE tool SHALL raise `ToolError` with the Friendly_Failure under the rules of criterion 1.5.
 
 ### Requirement 3: Official SDK, layering and wiring
 
@@ -78,7 +79,7 @@ retrieval behaviour, a second subject, and any UI change.
 
 #### Acceptance Criteria
 
-1. WHILE the server runs, stdout SHALL carry only newline-delimited JSON-RPC messages encoded as UTF-8 without carriage returns, and nothing else.
+1. WHILE the server runs, stdout SHALL carry only newline-delimited JSON-RPC messages encoded as UTF-8, and nothing else. On Windows the SDK ends each line with CRLF; a carriage return is accepted only as part of that CRLF.
 2. THE Entry_Point SHALL call `configure_logging` with `stream=sys.stderr` before it constructs the MCP_Server, so all log records go to stderr as redacted JSON lines.
 3. A Sentinel secret, a Sentinel question and a Sentinel exception message SHALL NOT appear on stdout or stderr, except that the question and evidence text a tool returns on purpose appear in that tool's result on stdout.
 4. THE only log fields that refer to a question SHALL be `question_len` (existing) and none added by this spec.

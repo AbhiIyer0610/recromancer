@@ -226,7 +226,7 @@ Notes:
 
 ## Hybrid retrieval
 
-Hybrid retrieval fuses vector, full-text and trigram rankings. The default stays vector. Run from `backend/` with the
+Hybrid retrieval fuses vector, full-text and trigram rankings. The default is hybrid (the eval gate passed on 2026-12-04); vector stays selectable. Run from `backend/` with the
 venv active and the compose database running.
 
 Migration 0003 (the lexical indexes) is already applied to the local compose database. You only need to apply it on a
@@ -236,7 +236,7 @@ fresh database. This is a user command: Kiro does not run it, because it loads `
 ..\.venv\Scripts\python.exe -m recromancer.db.migrate
 ```
 
-Switch to hybrid mode in the shell that starts the API. The three variables and their defaults:
+Hybrid is the default, so these only need setting to change a value. The three variables and their defaults:
 
 ```powershell
 $env:RECROMANCER_RETRIEVAL_MODE = "hybrid"
@@ -247,8 +247,89 @@ uvicorn recromancer.bootstrap:app_factory --factory --host 127.0.0.1 --port 8000
 
 List size is an integer from 1 to 200. The trigram threshold is a number from 0.0 to 1.0.
 
-Back to vector mode, one command (then restart the API):
+Back to vector mode, one command (then restart the API). Removing the variable would give hybrid, so set it:
 
 ```powershell
-Remove-Item Env:RECROMANCER_RETRIEVAL_MODE
+$env:RECROMANCER_RETRIEVAL_MODE = "vector"
 ```
+
+## Use the ghost from Kiro
+
+The MCP server lets Kiro (or any MCP client) ask the ghost from its own chat. It runs locally over stdio, opens no
+port, and has two tools: `ask_priya` (a cited answer, or the fixed abstention) and `read_evidence` (the record behind a
+source line). Every answered response ends with a note that it is an AI reconstruction from the recorded work, never
+the person.
+
+### 1. Install and prepare the data
+
+Run from the repository root with the venv active. The `mcp` package is pinned to 2.3.0 in `backend/pyproject.toml`.
+
+```powershell
+pip install -e "backend[dev]"
+docker compose up -d
+```
+
+From `backend/`, apply the migrations and ingest the Ledgerline bundle if you have not already (user commands; Kiro does
+not run them because they load `.env`). The ingest command also downloads and warms the embedding model, so the first
+`ask_priya` call is not slow:
+
+```powershell
+..\.venv\Scripts\python.exe -m recromancer.db.migrate
+..\.venv\Scripts\python.exe -m recromancer.ingest_cli src\recromancer\ingest\fixtures\ledgerline
+```
+
+Keys and the database URL stay in the untracked `.env` at the repository root. The server finds that file from its own
+location, because Kiro's `mcp.json` has no `cwd` field. With a wheel install (not editable) there is no `.env` next to
+the code; set real environment variables instead.
+
+### 2. Check that the server starts
+
+From the repository root:
+
+```powershell
+.venv\Scripts\python.exe -m recromancer.mcp_cli
+```
+
+It prints nothing and waits for a client; stop it with Ctrl-C. A traceback or an immediate exit is the problem to fix.
+Always start it with `-m`. Running `python backend\src\recromancer\mcp_cli.py` puts a folder with this project's own
+`mcp` package first on the path and hides the MCP SDK.
+
+### 3. Register it in Kiro
+
+The workspace file `.kiro/settings/mcp.json` holds the entry. It has no key or secret and leaves `autoApprove` empty,
+so Kiro asks before each call (`ask_priya` calls a paid model):
+
+```json
+{
+  "mcpServers": {
+    "recromancer": {
+      "command": ".venv/Scripts/python.exe",
+      "args": ["-m", "recromancer.mcp_cli"],
+      "env": {},
+      "disabled": false,
+      "autoApprove": []
+    }
+  }
+}
+```
+
+Save the file; Kiro reloads the server. In the MCP Servers panel, `recromancer` should show as connected with two tools.
+
+### 4. Try it
+
+In Kiro chat: "Use the recromancer tool to ask why the Redis cache was removed." Expect numbered answer lines, a
+`Sources:` list (`[n] item_id (kind, author, date): quote`) and the reconstruction note. When the record is silent you
+get the fixed abstention instead. To read a source, ask Kiro to call `read_evidence` with an item id from the list, for
+example `pr-0142-remove-redis-cache`; it returns the title, author, date and up to 4000 characters of the body.
+
+A failed call (database stopped, model unreachable) shows one fixed message and no stack trace.
+
+### Troubleshooting
+
+- **Command not found.** Kiro documents no working-directory field, so the relative `.venv/Scripts/python.exe` assumes
+  Kiro starts servers in the workspace root. If it does not, put the entry in your user-level
+  `~/.kiro/settings/mcp.json` with the absolute path to `.venv\Scripts\python.exe` instead.
+- **`ModuleNotFoundError`.** The command points at the wrong interpreter. Use the venv where `pip install -e "backend[dev]"`
+  ran.
+- **No tools listed.** Run the check in step 2 and read the error.
+- **First `ask_priya` takes over a minute.** The embedding model was cold; run the ingest command once (step 1).

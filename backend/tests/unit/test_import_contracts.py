@@ -1,4 +1,4 @@
-"""Checks that import-linter contracts C1 to C8 are declared and hold on the tree."""
+"""Checks that import-linter contracts C1 to C10 are declared and hold on the tree."""
 
 import subprocess
 import sys
@@ -20,6 +20,8 @@ EXPECTED_NAMES = (
     "only-bootstrap-wires-adapters",
     "adapters-are-independent",
     "layer-order",
+    "sdk-confined-to-mcp-server",
+    "mcp-entry-point-narrow",
 )
 
 
@@ -69,7 +71,7 @@ def test_c8_layers_match_documented_order(
     assert contract["type"] == "layers"
     assert contract["containers"] == ["recromancer"]
     assert contract["layers"] == [
-        "ingest_cli",
+        "ingest_cli | mcp_cli",
         "bootstrap",
         "api | mcp",
         "service",
@@ -77,6 +79,36 @@ def test_c8_layers_match_documented_order(
         "grounding | ingest",
         "domain",
     ]
+
+
+def test_c9_confines_the_sdk(contracts: dict[str, dict[str, Any]]) -> None:
+    contract = contracts["sdk-confined-to-mcp-server"]
+    assert contract["type"] == "forbidden"
+    assert contract["forbidden_modules"] == ["mcp"]
+    assert "allow_indirect_imports" not in contract
+    sources = set(contract["source_modules"])
+    # recromancer.mcp.tools is SDK-free; recromancer.mcp.server and mcp_cli are not
+    # sources (mcp_cli is covered by C10).
+    assert PREFIX + "mcp.tools" in sources
+    assert PREFIX + "mcp.server" not in sources
+    assert PREFIX + "mcp_cli" not in sources
+    assert PREFIX + "bootstrap" in sources
+    assert PREFIX + "ingest_cli" in sources
+    for name in (*ADAPTERS, "domain", "service", "api", "grounding", "ingest"):
+        assert PREFIX + name in sources
+
+
+def test_c10_keeps_the_entry_point_narrow(
+    contracts: dict[str, dict[str, Any]],
+) -> None:
+    contract = contracts["mcp-entry-point-narrow"]
+    assert contract["type"] == "forbidden"
+    assert contract["source_modules"] == [PREFIX + "mcp_cli"]
+    assert contract["allow_indirect_imports"] is True
+    forbidden = set(contract["forbidden_modules"])
+    assert {PREFIX + name for name in ADAPTERS} <= forbidden
+    assert PREFIX + "api" in forbidden
+    assert {"mcp", "psycopg", "psycopg_pool", "httpx"} <= forbidden
 
 
 def test_lint_imports_passes_on_real_tree() -> None:

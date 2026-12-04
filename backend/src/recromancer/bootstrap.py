@@ -36,6 +36,7 @@ from recromancer.ingest.chunking import (
     chunk_item,
 )
 from recromancer.llm.anthropic_chat import AnthropicChatModel
+from recromancer.mcp.tools import GhostTools
 from recromancer.observability import configure_logging
 from recromancer.service.ask import AskService
 from recromancer.service.ingestion import IngestionService
@@ -58,6 +59,7 @@ __all__ = [
     "build_embedder",
     "build_ingestion_service",
     "evidence_store",
+    "ghost_tools",
     "pool_lifespan",
     "uuid4_str",
 ]
@@ -160,6 +162,38 @@ def evidence_store(settings: Settings) -> Iterator[EvidenceStore]:
             ) from None
         store: EvidenceStore = PostgresEvidenceStore(pool)
         yield store
+    finally:
+        pool.close()
+
+
+@contextmanager
+def ghost_tools(
+    settings: Settings, *, clock: Clock | None = None
+) -> Iterator[GhostTools]:
+    """Wire the MCP tools: the ask service and the evidence store over one pool.
+
+    The pool opens without waiting (like ``pool_lifespan``), so a stopped database
+    gives a tool failure at call time instead of stopping the server at start. No
+    network call and no model load happen here; the embedder is lazy.
+    """
+    use_clock = clock or SystemClock()
+    pool = build_pool(settings.database_url)
+    pool.open(wait=False)
+    try:
+        store: EvidenceStore = PostgresEvidenceStore(pool)
+        ask_service = build_ask_service(
+            settings,
+            store=store,
+            embedder=build_embedder(settings),
+            chat_model=build_chat_model(settings, clock=use_clock),
+            clock=use_clock,
+        )
+        yield GhostTools(
+            ask_service,
+            store,
+            bundle_id=settings.chat_bundle_id,
+            new_id=uuid4_str,
+        )
     finally:
         pool.close()
 
