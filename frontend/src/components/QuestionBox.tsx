@@ -27,9 +27,9 @@ export function QuestionBox({ value, onChange, onSubmit, pending, inputRef }: Qu
   }
 
   return (
-    <form className="question-box" onSubmit={handleSubmit}>
-      <label htmlFor={inputId}>{copy.questionLabel}</label>
-      <div className="question-row">
+    <form className="ask" onSubmit={handleSubmit}>
+      <div className="field">
+        <label htmlFor={inputId}>{copy.questionLabel}</label>
         <input
           id={inputId}
           ref={inputRef}
@@ -44,13 +44,13 @@ export function QuestionBox({ value, onChange, onSubmit, pending, inputRef }: Qu
             onChange(event.target.value);
           }}
         />
-        <button type="submit" disabled={pending || !valid}>
-          {pending ? copy.loading : copy.submit}
-        </button>
+        <div id={counterId} className="count">
+          {copy.counter(value.length, MAX_QUESTION_LENGTH)}
+        </div>
       </div>
-      <p id={counterId} className="counter">
-        {copy.counter(value.length, MAX_QUESTION_LENGTH)}
-      </p>
+      <button type="submit" className="primary" disabled={pending || !valid}>
+        {pending ? copy.loading : copy.submit}
+      </button>
     </form>
   );
 }

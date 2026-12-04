@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from "react";
 import { copy } from "../copy";
 import { EXAMPLE_QUESTIONS } from "../examples";
-import { ReconstructionLabel } from "./ReconstructionLabel";
+import { TombstoneButton } from "./TombstoneButton";
 
 interface EmptyStateProps {
   onPickExample: (question: string) => void;
@@ -10,6 +10,7 @@ interface EmptyStateProps {
   focusFirstExample?: boolean;
 }
 
+/** The four gravestones. The Hero above them (rendered by App) carries the h1 and the label. */
 export function EmptyState({ onPickExample, disabled, focusFirstExample = false }: EmptyStateProps) {
   const headingId = useId();
   const firstRef = useRef<HTMLButtonElement | null>(null);
@@ -22,28 +23,21 @@ export function EmptyState({ onPickExample, disabled, focusFirstExample = false 
 
   return (
     <section className="empty-state">
-      <p className="tagline">{copy.tagline}</p>
-      <p className="intro">{copy.intro}</p>
-      <h2 id={headingId} className="examples-heading">
+      <h2 id={headingId} className="stones-title">
         {copy.examplesHeading}
       </h2>
-      <ul className="examples" aria-labelledby={headingId}>
+      <ul className="stones" aria-labelledby={headingId}>
         {EXAMPLE_QUESTIONS.map((question, index) => (
-          <li key={question}>
-            <button
-              type="button"
-              ref={index === 0 ? firstRef : undefined}
-              disabled={disabled}
-              onClick={() => {
-                onPickExample(question);
-              }}
-            >
-              {question}
-            </button>
-          </li>
+          <TombstoneButton
+            key={question}
+            epitaph={copy.epitaphs[index] ?? ""}
+            question={question}
+            disabled={disabled}
+            onPick={onPickExample}
+            buttonRef={index === 0 ? firstRef : undefined}
+          />
         ))}
       </ul>
-      <ReconstructionLabel />
     </section>
   );
 }

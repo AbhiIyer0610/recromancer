@@ -1,6 +1,8 @@
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { Cobweb, Ghost, GhostBoo } from "../art/HalloweenArt";
 import type { AskResponse, EvidenceItem } from "../api/types";
 import { copy } from "../copy";
+import { splitLines } from "../text/lines";
 import { splitMarkers } from "../text/markers";
 import { CitationList } from "./CitationList";
 import { SourcePanel, type SourceState } from "./SourcePanel";
@@ -25,7 +27,7 @@ export function AnswerCard({ response, loadEvidence }: AnswerCardProps) {
   const openIndexRef = useRef<number | null>(null);
   const serialRef = useRef(0);
   const [open, setOpen] = useState<OpenSource | null>(null);
-  const segments = splitMarkers(response.answer, response.citations.length);
+  const lines = splitLines(response.answer);
 
   // Abort a pending evidence request when the card goes away (for example on a new question).
   useEffect(() => {
@@ -82,28 +84,40 @@ export function AnswerCard({ response, loadEvidence }: AnswerCardProps) {
 
   return (
     <>
-      <article className="card answer-card" aria-labelledby={headingId}>
+      <article className="card answer-card settle" aria-labelledby={headingId}>
+        <div className="web" aria-hidden="true">
+          <Cobweb />
+        </div>
+        <div className="peek glow-ghost" aria-hidden="true">
+          <Ghost />
+        </div>
+        <div className="peek-b glow-ghost" aria-hidden="true">
+          <GhostBoo />
+        </div>
         <h2 id={headingId}>{copy.answerHeading}</h2>
         <p className="answer-text">
-          {segments.map((segment, index) =>
-            segment.type === "text" ? (
-              <Fragment key={index}>{segment.text}</Fragment>
-            ) : (
-              <button
-                key={index}
-                type="button"
-                className="marker"
-                aria-label={copy.markerLabel(segment.n)}
-                onClick={() => {
-                  itemRefs.current[segment.n - 1]?.focus();
-                }}
-              >
-                {segment.raw}
-              </button>
-            ),
-          )}
-        </p>
-        <CitationList citations={response.citations} itemRefs={itemRefs} onOpen={handleOpen} />
+          {lines.map((line, lineIndex) => (
+            <span key={lineIndex} className="line" style={{ "--i": lineIndex } as CSSProperties}>
+              {splitMarkers(line, response.citations.length).map((segment, index) =>
+                segment.type === "text" ? (
+                  <Fragment key={index}>{segment.text}</Fragment>
+                ) : (
+                  <button
+                    key={index}
+                    type="button"
+                    className="marker"
+                    aria-label={copy.markerLabel(segment.n)}
+                    onClick={() => {
+                      itemRefs.current[segment.n - 1]?.focus();
+                    }}
+                  >
+                    {segment.raw}
+                  </button>
+                ),
+              )}
+            </span>
+          ))}
+        </p>        <CitationList citations={response.citations} itemRefs={itemRefs} onOpen={handleOpen} />
         <p className="hint">{copy.answerHint}</p>
       </article>
       {open !== null && openCitation !== undefined && (

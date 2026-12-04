@@ -1,5 +1,7 @@
 import { vi } from "vitest";
 import { createApiClient } from "../api/client";
+import { createSoundController } from "../audio/sound";
+import { FakeAudioContextClass } from "./fakeAudio";
 
 export type FetchMock = ReturnType<typeof vi.fn<typeof fetch>>;
 
@@ -31,4 +33,13 @@ export function deferred<T>(): Deferred<T> {
 /** The URLs of every call made to a fetch mock, in order. */
 export function calledUrls(fetchMock: FetchMock): string[] {
   return fetchMock.mock.calls.map(([input]) => String(input));
+}
+
+/** A real sound controller on a fake AudioContext: nothing is heard and nothing is created until turnOn(). */
+export function fakeSound(reducedMotion = false) {
+  return createSoundController({
+    audioContext: FakeAudioContextClass,
+    reducedMotion: () => reducedMotion,
+    random: () => 0.5,
+  });
 }

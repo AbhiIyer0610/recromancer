@@ -75,6 +75,24 @@ export default defineConfig([
       ],
     },
   },
+  // audio/* and motion.ts never import UI, API or App modules.
+  {
+    files: ["src/audio/**/*.ts", "src/motion.ts"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/components/**", "**/api/**", "**/App", "**/App.tsx", "**/copy", "**/art/**"],
+              message: "audio/* and motion.ts may import only each other (design.md, import edges).",
+            },
+          ],
+        },
+      ],
+    },
+  },
   // text/*, theme/contrast.ts, copy.ts and examples.ts import nothing from src.
   {
     files: ["src/text/**/*.ts", "src/theme/contrast.ts", "src/copy.ts", "src/examples.ts"],

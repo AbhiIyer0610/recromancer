@@ -29,11 +29,13 @@ function labelCount(): number {
 }
 
 describe("App initial view", () => {
-  it("shows the ghost header, tagline, label and four examples", () => {
+  it("shows the nav brand, the hero, tagline, label chip and four gravestones", () => {
     const fetchMock = mockFetch(() => Promise.resolve(jsonResponse(abstainedBody())));
     const { container } = render(<App api={apiWith(fetchMock)} />);
-    expect(screen.getByRole("heading", { level: 1, name: "Recromancer" })).toBeInTheDocument();
-    expect(container.querySelector("svg.ghost")).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Who you gonna call? Priya's ghost." })).toBeInTheDocument();
+    expect(container.querySelector("svg.brand-ghost")).not.toBeNull();
+    expect(container.querySelector(".hero svg")).not.toBeNull();
+    expect(container.querySelector(".chip")?.textContent).toBe(copy.reconstructionLabel);
     expect(screen.getByText(copy.tagline)).toBeInTheDocument();
     expect(labelCount()).toBe(1);
     const examples = EXAMPLE_QUESTIONS.map((question) => screen.getByRole("button", { name: question }));
@@ -79,7 +81,7 @@ describe("App asking", () => {
     await user.click(screen.getByRole("button", { name: copy.submit }));
 
     expect(screen.getAllByText(copy.loading).length).toBeGreaterThanOrEqual(1);
-    expect(container.querySelector(".loading")?.textContent).toBe(copy.loading);
+    expect(container.querySelector(".say")?.textContent).toBe(copy.loading);
     expect(questionInput()).toBeDisabled();
     const button = screen.getByRole("button", { name: copy.loading });
     expect(button).toBeDisabled();
@@ -350,15 +352,17 @@ describe("App keyboard flow", () => {
     const user = userEvent.setup();
     render(<App api={apiWith(fetchMock)} />);
 
-    // First Tab stops: the question input.
-    await user.tab();
+    // The Nav_Bar comes first: brand, Home, How it works, Case file (the Sound_Toggle is disabled in jsdom), then the input.
+    for (let step = 0; step < 8 && document.activeElement !== questionInput(); step += 1) {
+      await user.tab();
+    }
     expect(questionInput()).toHaveFocus();
     await user.keyboard("why did redis go?{Enter}");
     await screen.findByRole("heading", { name: copy.answerHeading });
 
     // Tab to the first marker, then activate it with Enter.
     const marker = screen.getByRole("button", { name: "Citation 1" });
-    for (let step = 0; step < 6 && document.activeElement !== marker; step += 1) {
+    for (let step = 0; step < 12 && document.activeElement !== marker; step += 1) {
       await user.tab();
     }
     expect(marker).toHaveFocus();
@@ -406,5 +410,125 @@ describe("App keyboard flow", () => {
       expect(element).toHaveAccessibleName();
     }
     expect(screen.getByRole("list", { name: copy.citationsLabel })).toBeInTheDocument();
+  });
+});
+
+describe("App atmosphere layer and Whisper_Line", () => {
+  it("renders one aria-hidden backdrop with no role and nothing focusable in it", () => {
+    const { container } = render(
+      <App api={apiWith(mockFetch(() => Promise.resolve(jsonResponse(abstainedBody()))))} />,
+    );
+    const layers = container.querySelectorAll(".backdrop");
+    expect(layers).toHaveLength(1);
+    expect(layers[0]).toHaveAttribute("aria-hidden", "true");
+    expect(layers[0]).not.toHaveAttribute("role");
+    expect(layers[0]?.querySelector("button, a, input, [tabindex]")).toBeNull();
+  });
+
+  function whisper(): string {
+    return document.querySelector(".whisper")?.textContent ?? "";
+  }
+
+  it("shows the empty line first, and the loading line while pending", async () => {
+    const pending = deferred<Response>();
+    const user = userEvent.setup();
+    render(<App api={apiWith(mockFetch(() => pending.promise))} />);
+    expect(whisper()).toBe(copy.whispers.empty);
+    expect(whisper()).toBe("The dead are patient, but your deadline isn't. Pick a question below.");
+    await user.type(questionInput(), "why?{Enter}");
+    expect(whisper()).toBe(copy.whispers.loading);
+    pending.resolve(jsonResponse(abstainedBody()));
+    await inResult().findByText(copy.abstained);
+  });
+
+  it("shows the answered, abstained, error and cleared lines", async () => {
+    const queue: (() => Promise<Response>)[] = [
+      () => Promise.resolve(jsonResponse(answeredBody())),
+      () => Promise.resolve(jsonResponse(abstainedBody())),
+      () => Promise.resolve(new Response("x", { status: 500 })),
+    ];
+    const fetchMock = mockFetch(() => (queue.shift() ?? (() => Promise.reject(new Error("none"))))());
+    const user = userEvent.setup();
+    render(<App api={apiWith(fetchMock)} />);
+
+    await user.type(questionInput(), "one{Enter}");
+    await screen.findByRole("heading", { name: copy.answerHeading });
+    expect(whisper()).toBe(copy.whispers.answered);
+
+    await user.type(questionInput(), " two{Enter}");
+    await inResult().findByText(copy.abstained);
+    expect(whisper()).toBe(copy.whispers.abstained);
+
+    await user.click(screen.getByRole("button", { name: copy.abstainedAgain }));
+    expect(whisper()).toBe(copy.whispers.cleared);
+
+    await user.type(questionInput(), " three{Enter}");
+    await inResult().findByText(copy.error);
+    expect(whisper()).toBe(copy.whispers.error);
+  });
+
+  it("has one non-empty line per view, each pointing to a next action", () => {
+    for (const line of Object.values(copy.whispers)) {
+      expect(line.trim().length).toBeGreaterThan(10);
+      expect(line.length).toBeLessThan(100);
+    }
+    expect(Object.keys(copy.whispers).sort()).toEqual(
+      ["abstained", "answered", "cleared", "empty", "error", "loading"],
+    );
+  });
+});
+
+describe("App loading view", () => {
+  it("shows the Ouija view and still finds Summoning... by text while pending", async () => {
+    const pending = deferred<Response>();
+    const user = userEvent.setup();
+    const { container } = render(<App api={apiWith(mockFetch(() => pending.promise))} />);
+    await user.type(questionInput(), "why?{Enter}");
+    expect(container.querySelector(".stage svg.ouija")).toHaveAttribute("aria-hidden", "true");
+    expect(inResult().getByText(copy.loading)).toBeVisible();
+    expect(inResult().getByText(copy.loading).closest("[aria-hidden='true']")).toBeNull();
+    expect(container.querySelector(".joke")?.textContent).toBe(copy.loadingLines[0]);
+    expect(container.querySelectorAll(".riser")).toHaveLength(2);
+    pending.resolve(jsonResponse(abstainedBody()));
+    await inResult().findByText(copy.abstained);
+    expect(container.querySelector(".stage")).toBeNull();
+    expect(container.querySelector(".riser")).toBeNull();
+  });
+});
+
+describe("App decorations are hidden from assistive technology", () => {
+  it("keeps every SVG inside an aria-hidden element in the empty, answered, abstained and error views", async () => {
+    const queue: (() => Promise<Response>)[] = [
+      () => Promise.resolve(jsonResponse(answeredBody())),
+      () => Promise.resolve(jsonResponse(abstainedBody())),
+      () => Promise.resolve(new Response("x", { status: 500 })),
+    ];
+    const fetchMock = mockFetch(() => (queue.shift() ?? (() => Promise.reject(new Error("none"))))());
+    const user = userEvent.setup();
+    const { container } = render(<App api={apiWith(fetchMock)} />);
+
+    function expectAllHidden(name: string): void {
+      const svgs = container.querySelectorAll("svg");
+      expect(svgs.length, `${name}: no SVG found`).toBeGreaterThan(0);
+      for (const svg of svgs) {
+        expect(svg.closest("[aria-hidden='true']"), `${name}: an SVG is exposed`).not.toBeNull();
+      }
+    }
+
+    expectAllHidden("empty");
+    expect(container.querySelector(".hero svg")).not.toBeNull();
+    await user.type(questionInput(), "one{Enter}");
+    await screen.findByRole("heading", { name: copy.answerHeading });
+    expect(container.querySelector(".peek svg")).not.toBeNull();
+    expectAllHidden("answered");
+    await user.type(questionInput(), " two{Enter}");
+    await inResult().findByText(copy.abstained);
+    expect(container.querySelector(".abstained-card .reaction-art svg")).not.toBeNull();
+    expectAllHidden("abstained");
+    await user.click(screen.getByRole("button", { name: copy.abstainedAgain }));
+    await user.type(questionInput(), " three{Enter}");
+    await inResult().findByText(copy.error);
+    expect(container.querySelector(".error-card .toppled svg")).not.toBeNull();
+    expectAllHidden("error");
   });
 });

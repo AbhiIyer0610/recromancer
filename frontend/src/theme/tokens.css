@@ -1,0 +1,47 @@
+/*
+  Colour tokens: every text, border and focus colour, and every background that sits under text.
+  Six-digit hex only, so contrast.test.ts can parse and check every pair.
+  Decorative colours (sky, scenery, ghost bodies, glows) are literals in halloween.css and
+  src/art/HalloweenArt.tsx and are not text.
+*/
+:root {
+  /* Merged from halloween.css */
+  --night-0: #0d0818;
+  --night-1: #1a1030;
+  --night-2: #261746;
+  --ink: #f1ecff;
+  --muted: #b9afd6;
+  --pumpkin: #ff8a1f;
+  --pumpkin-deep: #e8640a;
+  --candle: #ffb347;
+  --slime: #8ff0c4;
+  --violet: #7a5cd6;
+  --blood: #ff5a6a;
+  --stone: #6f6a96;
+
+  /* Worst-case sky colour behind text: the top-right glow of the sky. */
+  --sky-glow: #472a72;
+
+  /* Text */
+  --peach: #ffd9a8;
+  --lilac: #d6caff;
+  --danger: #ffb3a7;
+  --ink-dark: #2a1100;
+  --white: #ffffff;
+
+  /* Backgrounds under text */
+  --card-top: #2a1a4a;
+  --card-bottom: #170e2b;
+  --field-bg: #150d29;
+  --cite-bg: #120a22;
+  --badge-bg: #2f2160;
+  --mark-bg: #4a2b44;
+  --stone-top: #4a4570;
+  --stone-bottom: #3d3960;
+  --primary-top: #ffa63d;
+  --seal: #c2263a;
+
+  /* Borders */
+  --edge: #7b66b8;
+  --stone-edge: #a8a2d0;
+}

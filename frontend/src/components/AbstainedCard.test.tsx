@@ -26,6 +26,33 @@ describe("AbstainedCard", () => {
   });
 });
 
+describe("reaction ghosts", () => {
+  it("shows a hidden shrugging (winking) ghost on the abstained card and keeps its content", () => {
+    const { container } = render(<AbstainedCard onTryExample={vi.fn()} onAskAgain={vi.fn()} />);
+    const art = container.querySelector(".reaction-art");
+    expect(art).toHaveAttribute("aria-hidden", "true");
+    const ghost = art?.querySelector("svg");
+    expect(ghost).toHaveAttribute("aria-hidden", "true");
+    expect(ghost).toHaveAttribute("focusable", "false");
+    expect(art?.querySelectorAll("svg")).toHaveLength(1);
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+    expect(container.textContent).toContain(copy.abstained);
+  });
+
+  it("shows a hidden ghost next to a toppled candle on the error card and keeps its content", () => {
+    const { container } = render(<ErrorCard onRetry={vi.fn()} />);
+    const art = container.querySelector(".reaction-art.pair");
+    expect(art).toHaveAttribute("aria-hidden", "true");
+    expect(art?.querySelectorAll("svg")).toHaveLength(2);
+    expect(art?.querySelector(".toppled svg .flame")).not.toBeNull();
+    for (const svg of art?.querySelectorAll("svg") ?? []) {
+      expect(svg).toHaveAttribute("aria-hidden", "true");
+      expect(svg).toHaveAttribute("focusable", "false");
+    }
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(container.textContent).toContain(copy.error);
+  });
+});
 describe("ErrorCard", () => {
   it("shows the fixed text and a Retry button that calls onRetry", async () => {
     const onRetry = vi.fn();
