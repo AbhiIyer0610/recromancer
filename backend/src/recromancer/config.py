@@ -113,7 +113,7 @@ class Settings(BaseSettings):
     chat_bundle_id: str = "ledgerline"
     retrieval_k: int = 8
     similarity_floor: float = 0.60
-    retrieval_mode: Literal["vector", "hybrid"] = "vector"
+    retrieval_mode: Literal["vector", "hybrid"] = "hybrid"
     retrieval_list_size: int = 20
     trigram_threshold: float = 0.3
 

@@ -117,7 +117,7 @@ def test_blank_key_ask_is_503_and_makes_no_request() -> None:
         clock=clock,
     )
     service = bootstrap.build_ask_service(
-        make_settings(),
+        make_settings(RECROMANCER_RETRIEVAL_MODE="vector"),
         store=OneChunkStore(),
         embedder=FakeEmbedder(),
         chat_model=chat_model,
@@ -181,7 +181,7 @@ def test_build_app_passes_chat_wiring_to_create_app(
     assert captured["chat_bundle_id"] == "other"
 
 
-def test_default_mode_is_vector_in_built_service() -> None:
+def test_default_mode_is_hybrid_in_built_service() -> None:
     settings = make_settings()
     service = bootstrap.build_ask_service(
         settings,
@@ -190,7 +190,7 @@ def test_default_mode_is_vector_in_built_service() -> None:
         chat_model=bootstrap.build_chat_model(settings, clock=FakeClock()),
         clock=FakeClock(),
     )
-    assert service._mode == "vector"
+    assert service._mode == "hybrid"
     assert service._list_size == settings.retrieval_list_size == 20
     assert service._trigram_threshold == settings.trigram_threshold == 0.3
 

@@ -18,7 +18,7 @@ One group of 12 sub-tasks, run one at a time in the order shown (the dependency 
 
 ## Tasks
 
-- [ ] 1. Hybrid retrieval, from settings to the measured default
+- [x] 1. Hybrid retrieval, from settings to the measured default
 
   - [x] 1.1 Baseline check and the three retrieval settings
     - First run the toolchain baseline and record the results in the notes: `..\.venv\Scripts\ruff.exe check .`, `..\.venv\Scripts\ruff.exe format --check .`, `..\.venv\Scripts\mypy.exe`, `..\.venv\Scripts\lint-imports.exe`. This proves the commands work before any edit.
@@ -315,13 +315,35 @@ One group of 12 sub-tasks, run one at a time in the order shown (the dependency 
         - `git status --porcelain` (uncommitted): `.kiro/specs/hybrid-retrieval/tasks.md`, `.kiro/specs/hybrid-retrieval/tasks.meta.json`, `.kiro/specs/hybrid-retrieval/requirements.md`, `.kiro/specs/grounded-chat/design.md`, `.kiro/specs/grounded-chat/requirements.md`, `backend/src/recromancer/bootstrap.py`, `backend/src/recromancer/service/ask.py`, `backend/tests/unit/test_ask_service.py`, `backend/tests/unit/test_bootstrap_chat.py`, `backend/tests/unit/test_eval_golden.py`, `backend/tests/unit/test_golden_questions_file.py`, `docs/DEV_SETUP.md`, `scripts/eval_golden.py`, `scripts/golden_questions.json`; untracked `backend/tests/property/test_eval_gate_property.py`, `test_fused_order_property.py`, `test_hybrid_gate_property.py`, `backend/tests/unit/test_ask_service_stores.py`. Files from tasks 1.1-1.5 (config, fusion, migration, evidence store and their tests) do not appear, so they are already in HEAD.
         - Classification: named in notes of tasks 1.1-1.10: all of the above except `hybrid-retrieval/requirements.md` and `tasks.meta.json` (spec files, not named in any task note; not touched by this task). `grounded-chat/design.md` and `grounded-chat/requirements.md` are named in the task 1.10 grounded-chat correction notes (4 hunks).
 
-  - [ ] 1.12 MANUAL (user): run the live eval, then record the result and flip the default only if the gate passes
+  - [x] 1.12 MANUAL (user): run the live eval, then record the result and flip the default only if the gate passes
     - **Kiro runs nothing in step 1 and makes no Anthropic call; it never reads `.env`.** Print these for the user, from `backend/`, venv active, key in the user's `.env`, migration 0003 applied (task 1.3) and the Ledgerline bundle ingested with the real embedder (grounded-chat task 2.6 commands):
       1. `..\.venv\Scripts\python.exe ..\scripts\eval_golden.py --mode both`
       2. The first run can exceed 60 seconds. Wait for the user to paste the printed table and the three summary lines (`vector passed=...`, `hybrid passed=...`, `gate=...`).
     - After the user pastes the output, record it in the task notes with the date, and record the interpretation of the gate used (hybrid passes every Original_19 question that vector passes and passes more `lex-` questions than vector, superseding the wording "keeps 19 of 19"; reason: the last live eval passed 17 of 19).
     - If `gate=pass`: change the `retrieval_mode` default to `hybrid` in `config.py`, `.env.example` and `docs/DEV_SETUP.md`, update the config default test, keep `vector` selectable, and run the task-end checks plus `..\.venv\Scripts\pytest.exe --no-cov tests\unit\test_config.py`. If `gate=fail`: change nothing, record "gate failed" with the printed lines, and leave the default `vector`.
     - _Requirements: 1.4, 1.7, 6.7, 6.8, 6.9_
+    - Notes (task 1.12, 2026-12-04):
+      - Live eval run by the user (Kiro did not run it and made no Anthropic call). Result as pasted:
+
+        | mode | passed | failed | total |
+        |---|---|---|---|
+        | vector | 21 | 2 | 23 |
+        | hybrid | 22 | 1 | 23 |
+
+        `gate=pass`.
+      - Per question: all Original_19 pass in both modes. `lex-typo-invalidation`: vector FAIL, hybrid PASS. `lex-pr-142-review`: FAIL in both modes.
+      - Gate interpretation used (criterion 6.5, recorded per 6.9): hybrid passes every Original_19 question that vector passes and passes strictly more `lex-` questions than vector (the gain is `lex-typo-invalidation`; hybrid passes 22 of 23 against vector's 21). This supersedes the literal wording "keeps 19 of 19". Reason: the last live eval passed 17 of 19.
+      - Known limitation: `lex-pr-142-review` fails in both modes. Its best vector similarity is 0.5918, below the 0.60 floor, so the query-level gate abstains. This is Decision 1 working as designed, not a defect.
+      - Default flipped to `hybrid` in `config.py`, `.env.example` and `docs/DEV_SETUP.md`; `vector` stays selectable. Also updated: the default assertions in `tests/unit/test_config.py` (2) and `tests/unit/test_bootstrap_chat.py` (test renamed to `test_default_mode_is_hybrid_in_built_service`), requirements.md (overview, glossary, criteria 1.1, 1.3, 1.4, Decisions entry 15), design.md (overview, Error Handling safe-defaults line). `.env` not read.
+      - Files changed, SHA-256 before / after (`tasks.md` itself, before `40B1A755...CCBB`, holds this table, so its after-hash is not recorded):
+        - `backend/src/recromancer/config.py`: `7B2DACA8...5CD7` / `6FE99E4A...96CD` (default `"vector"` to `"hybrid"`).
+        - `.env.example`: `71D89223...CF45` / `14C2D06B...4C28` (comment and `RECROMANCER_RETRIEVAL_MODE=hybrid`).
+        - `backend/tests/unit/test_config.py`: `5B1B7C48...28F8` / `9A50C2C9...F498` (2 default assertions).
+        - `backend/tests/unit/test_bootstrap_chat.py`: `07E748E1...5385` / `71AC55AB...94B6` (default test renamed and asserts hybrid; `test_blank_key_ask_is_503_and_makes_no_request` now pins `RECROMANCER_RETRIEVAL_MODE="vector"` because its store only implements vector `search`).
+        - `docs/DEV_SETUP.md`: `1D978067...91B` / `6524CDF2...3677` (default sentence; back-to-vector command now sets the variable to `"vector"`).
+        - `.kiro/specs/hybrid-retrieval/requirements.md`: `0E30236B...82C9` / `1AF56A63...7B47`.
+        - `.kiro/specs/hybrid-retrieval/design.md`: `5EB1FF9C...0895` / `794C4DBC...E19E`.
+      - Checks: `ruff check .` All checks passed!; `ruff format --check .` 132 files already formatted; `mypy` Success: no issues found in 126 source files; `lint-imports` Contracts: 8 kept, 0 broken.; focused `test_config.py` + `test_bootstrap_chat.py` 140 passed; full `pytest -rs` with the database URL set: 1237 passed, 1 skipped (symlink creation not permitted here: OSError), coverage 98.34% (floor 85), 159.62 s (162 s wall).
 
 ## Notes
 

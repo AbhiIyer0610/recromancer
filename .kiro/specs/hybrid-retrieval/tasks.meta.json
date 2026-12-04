@@ -132,6 +132,25 @@
         "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
         "timestamp": 1796391750761
       }
+    ],
+    "1.12 MANUAL (user): run the live eval, then record the result and flip the default only if the gate passes": [
+      {
+        "executionId": "e94f8341-f20e-427f-a406-3386a125282d",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796394370077
+      },
+      {
+        "executionId": "e94f8341-f20e-427f-a406-3386a125282d",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796394892126
+      }
+    ],
+    "1. Hybrid retrieval, from settings to the measured default": [
+      {
+        "executionId": "e94f8341-f20e-427f-a406-3386a125282d",
+        "chatSessionId": "sess_86a3f98b-1016-4dc1-a434-6804f19267fc",
+        "timestamp": 1796394892546
+      }
     ]
   }
 }

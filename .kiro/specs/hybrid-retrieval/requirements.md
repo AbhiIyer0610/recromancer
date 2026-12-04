@@ -4,8 +4,8 @@
 
 Hybrid Retrieval adds full-text and fuzzy (trigram) retrieval next to the existing vector search of the
 grounded-chat feature, and fuses the three ranked lists with reciprocal rank fusion (RRF). It is
-selected by a setting, `retrieval_mode`, with the values `vector` and `hybrid`. The default stays
-`vector` until the eval gate of Requirement 6 passes. Everything is Postgres-only: one new migration adds a generated
+selected by a setting, `retrieval_mode`, with the values `vector` and `hybrid`. The default is
+`hybrid` since the eval gate of Requirement 6 passed on 2026-12-04 (`vector` stays selectable). Everything is Postgres-only: one new migration adds a generated
 `tsvector` column with a GIN index and a `pg_trgm` GIN index on chunk text. No new service and no new
 dependency are added.
 
@@ -24,7 +24,7 @@ Claim_Parser, the prompts or the Chat_Model.
 
 ## Glossary
 
-- **Retrieval_Mode**: The Settings value `retrieval_mode`, one of `vector` or `hybrid`; default `vector`.
+- **Retrieval_Mode**: The Settings value `retrieval_mode`, one of `vector` or `hybrid`; default `hybrid` (was `vector` until the Eval_Gate passed on 2026-12-04).
 - **Vector_List**: The top N chunks by Similarity (existing cosine search), N being List_Size.
 - **Fulltext_List**: The top N chunks ranked by `ts_rank` of the chunk text against `websearch_to_tsquery('english', <query text>)`, restricted to chunks that match the query.
 - **Trigram_List**: The top N chunks ranked by `word_similarity(<query text>, <chunk text>)` with a score greater than or equal to the Trigram_Threshold.
@@ -55,10 +55,10 @@ Claim_Parser, the prompts or the Chat_Model.
 
 #### Acceptance Criteria
 
-1. THE Settings SHALL provide `retrieval_mode` (`vector` or `hybrid`, default `vector`), `retrieval_list_size` (integer, default 20, range 1 to 200 inclusive) and `trigram_threshold` (float, default 0.3, range 0.0 to 1.0 inclusive), each read only through `Settings.from_env` from the variable `RECROMANCER_` followed by the upper-case field name, and each listed in `.env.example`.
+1. THE Settings SHALL provide `retrieval_mode` (`vector` or `hybrid`, default `hybrid` since the Eval_Gate passed on 2026-12-04), `retrieval_list_size` (integer, default 20, range 1 to 200 inclusive) and `trigram_threshold` (float, default 0.3, range 0.0 to 1.0 inclusive), each read only through `Settings.from_env` from the variable `RECROMANCER_` followed by the upper-case field name, and each listed in `.env.example`.
 2. IF `retrieval_mode` is any value other than `vector` or `hybrid` (including blank), or `retrieval_list_size` or `trigram_threshold` is blank, not parseable as its type, not finite or outside its range, THEN `Settings.from_env` SHALL raise `ConfigError` whose message names the variable and never its value, and SHALL NOT substitute the default.
-3. WHEN the process starts with `RECROMANCER_RETRIEVAL_MODE` unset, THE bootstrap SHALL wire vector mode and the behaviour of `POST /api/ask` SHALL equal the behaviour before this spec.
-4. WHERE the Eval_Gate has not passed, THE Settings default of `retrieval_mode` SHALL remain `vector`.
+3. WHEN the process starts with `RECROMANCER_RETRIEVAL_MODE` unset, THE bootstrap SHALL wire hybrid mode (the default), and WHEN it is set to `vector`, THE bootstrap SHALL wire vector mode and the behaviour of `POST /api/ask` SHALL equal the behaviour before this spec.
+4. WHERE the Eval_Gate has not passed, THE Settings default of `retrieval_mode` SHALL remain `vector`. The Eval_Gate passed on 2026-12-04 (task 1.12), so the default is `hybrid`.
 5. THE bootstrap SHALL be the only module that reads `retrieval_mode` to select the retrieval path, and SHALL wire the real Evidence_Store in both modes, never a fake (consistent with grounded-chat criterion 9.11).
 6. THE Test_Suite SHALL cover each default, each bound (lowest and highest accepted value and the nearest rejected value), a blank value and a non-numeric value for the three settings, and SHALL assert that the `ConfigError` message contains the variable name and not the supplied value.
 7. THE `docs/DEV_SETUP.md` file SHALL list the three variables as PowerShell commands (for example `$env:RECROMANCER_RETRIEVAL_MODE = "hybrid"`) and the one-command way to return to vector mode.
@@ -176,3 +176,4 @@ Claim_Parser, the prompts or the Chat_Model.
 12. **Out-of-scope migration data.** Existing chunks need no re-ingestion; the generated column fills itself (criterion 2.3). Applying the Hybrid_Migration to the compose database is the only `public`-schema write of this spec (criterion 2.5).
 13. **Grounded-chat edits.** Only statements of the default floor change to 0.60: requirements.md criteria 9.3 and 10.11 and Decisions entry 2; design.md item 2 (verified, since its code block is already corrected), Decisions entry 2 and Manual Steps step 5. Calibration narrative without a default value stays; verified by hashes and a changed-line list per section (criteria 6.10, 6.11).
 14. **Lexical_Question substitutes (user decision 2026-12-04, task 1.8).** Chunk text is `title + "\n\n" + body`, so ids, `references` and `url` are not searchable. The literal `pr-0142` occurs in no title or body (the text form is `PR 142`), and no commit short id occurs in any title or body. The user accepted two substitutes: the pull-request question names `PR 142`, and the commit question names the configuration identifier `RECONCILE_BATCH_SIZE` taken from a commit body. Recorded in criterion 6.1.
+15. **Default switched to hybrid (user-run live eval, 2026-12-04, task 1.12).** The Eval_Gate passed (`gate=pass`): vector passed 21 of 23, hybrid passed 22 of 23. All Original_19 questions pass in both modes. `lex-typo-invalidation` fails in vector and passes in hybrid, which is the gain. `lex-pr-142-review` fails in both modes: its best vector similarity is 0.5918, below the 0.60 floor, so the query-level gate abstains. This is Decision 1 working as designed and is recorded as a known limitation. The `retrieval_mode` default is now `hybrid` in `Settings`, `.env.example` and `docs/DEV_SETUP.md`; `vector` stays selectable with `RECROMANCER_RETRIEVAL_MODE=vector`.

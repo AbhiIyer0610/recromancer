@@ -4,8 +4,8 @@
 
 Hybrid Retrieval adds full-text (`tsvector`/`ts_rank`) and trigram (`pg_trgm`/`word_similarity`)
 retrieval next to the existing cosine search of grounded-chat, and fuses the three ranked lists with
-reciprocal rank fusion (RRF). Selection is a Settings value, `retrieval_mode` (`vector` default,
-`hybrid` opt-in until the Eval_Gate of Requirement 6 passes). Everything is Postgres-only: one new
+reciprocal rank fusion (RRF). Selection is a Settings value, `retrieval_mode` (`hybrid` default
+since the Eval_Gate of Requirement 6 passed on 2026-12-04; `vector` stays selectable). Everything is Postgres-only: one new
 migration (`0003_add_lexical_indexes.sql`) adds a generated stored `tsvector` column and a `pg_trgm`
 GIN index on `evidence_chunks.text`. No new service, no new Python dependency, no new top-level
 package under `backend/src/recromancer/`.
@@ -783,7 +783,7 @@ Formerly Open Question O2, resolved by criterion 6.6 (see Resolved decisions).
 | Usage, configuration, golden-file, or dependency error in the eval script | `eval_golden.py` | n/a (CLI) | exit 2, one redacted line, no summary (unchanged from grounded-chat criteria 10.6/10.8) |
 
 Safe defaults: production and demo mode use the identical code path and the identical default
-(`retrieval_mode = "vector"`) until the Eval_Gate passes (criterion 1.4); `bootstrap.py` never
+(`retrieval_mode = "hybrid"`, since the Eval_Gate passed on 2026-12-04; criterion 1.4); `bootstrap.py` never
 constructs a different `EvidenceStore` implementation for either mode (criterion 1.5) — the only
 difference between the two modes anywhere in the running system is which method `AskService.ask`
 calls on the one real store it already has.

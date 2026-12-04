@@ -275,7 +275,7 @@ def test_log_safe_summary_defaults() -> None:
         "chat_bundle_id": "ledgerline",
         "retrieval_k": 8,
         "similarity_floor": 0.60,
-        "retrieval_mode": "vector",
+        "retrieval_mode": "hybrid",
         "retrieval_list_size": 20,
         "trigram_threshold": 0.3,
     }
@@ -550,7 +550,7 @@ def test_log_safe_summary_keeps_key_redacted_with_chat_fields() -> None:
 
 def test_retrieval_setting_defaults() -> None:
     s = Settings.from_env({})
-    assert s.retrieval_mode == "vector"
+    assert s.retrieval_mode == "hybrid"
     assert s.retrieval_list_size == 20
     assert s.trigram_threshold == 0.3
     assert s.similarity_floor == 0.60
